@@ -230,7 +230,7 @@ class CycleDialog(tk.Toplevel):
         if callback:
             try:
                 if parent.winfo_exists():
-                    callback(cycle_id)
+                    parent.after_idle(lambda: callback(cycle_id) if parent.winfo_exists() else None)
             except tk.TclError:
                 pass
 

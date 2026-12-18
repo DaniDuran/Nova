@@ -31,7 +31,7 @@ No se requieren paquetes de Python para ejecutar el código fuente. La base se c
 
 ## Instalador de Windows
 
-La versión 0.1.16 agrega carga progresiva de participantes y corrige la actualización inmediata de ciclos. Incluye el intervalo configurable del sorteo, reapertura segura de inscripciones y exportación Excel. El instalador está en `installer-output/NOVA-app-Setup-0.1.16.exe`. Instala la aplicación por usuario, ofrece un acceso directo al escritorio y no requiere instalar Python. La aplicación guarda los datos fuera de la carpeta de instalación.
+La versión 0.1.17 carga por bloques las listas de participantes y la vista previa CSV, y restablece los filtros al crear un ciclo para que las unidades no queden ocultas por la búsqueda anterior. La animación solo muestra participantes con un cupo asignado y omite la fase de arrendatarios si los propietarios agotaron toda la capacidad. El instalador se genera en `installer-output/NOVA-app-Setup-0.1.17.exe`. Instala la aplicación por usuario, ofrece un acceso directo al escritorio y no requiere instalar Python. La aplicación guarda los datos fuera de la carpeta de instalación.
 
 Para generar de nuevo el ejecutable y el instalador desde el código fuente, instale PyInstaller y, opcionalmente, Inno Setup 6, y ejecute:
 

@@ -242,7 +242,12 @@ class LotteryView(ttk.Frame):
 
         self._presentation_events = [{"kind": "welcome", "role": "propietarios"}]
         self._append_group_events(owners, results_by_phase, "propietarios")
-        if renters:
+        owner_phase_orders = {phase["orden"] for phase in owners}
+        assigned_to_owners = sum(
+            1 for result in self._summary["results"]
+            if result["phase_order"] in owner_phase_orders and result["estado"] == "ASIGNADO"
+        )
+        if renters and assigned_to_owners < self._total_parking:
             self._presentation_events.append({"kind": "pause"})
             self._presentation_events.append({"kind": "welcome", "role": "arrendatarios"})
             self._append_group_events(renters, results_by_phase, "arrendatarios")
@@ -269,6 +274,7 @@ class LotteryView(ttk.Frame):
             self._presentation_events.extend(
                 {"kind": "result", "result": result}
                 for result in results_by_phase.get(phase["orden"], [])
+                if result.get("estado") == "ASIGNADO"
             )
 
     def _advance_presentation(self) -> None:
@@ -316,18 +322,14 @@ class LotteryView(ttk.Frame):
         self._after_id = self.after(delay, self._advance_presentation)
 
     def _set_current_assignment(self, result: dict | None) -> None:
-        if result is None:
+        if result is None or result.get("estado") != "ASIGNADO":
             self._plate_label.configure(text="—")
             self._parking_label.configure(text="Esperando asignación")
             self._assignment_status.configure(text="")
             return
         self._plate_label.configure(text=result["placa"] or "Sin placa")
-        if result["estado"] == "ASIGNADO":
-            self._parking_label.configure(text=result["parking"] or "Parqueadero asignado")
-            self._assignment_status.configure(text="Cupo asignado")
-        else:
-            self._parking_label.configure(text="SIN CUPO")
-            self._assignment_status.configure(text="No obtuvo parqueadero en esta fase")
+        self._parking_label.configure(text=result["parking"] or "Parqueadero asignado")
+        self._assignment_status.configure(text="Cupo asignado")
 
     def _draw_availability(self) -> None:
         canvas = self._availability_canvas
@@ -404,7 +406,7 @@ class LotteryView(ttk.Frame):
         self._animated_assignments = len(assigned)
         self._available_parking = max(0, self._total_parking - len(assigned))
         self._draw_availability()
-        last_result = self._summary["results"][-1] if self._summary["results"] else None
+        last_result = assigned[-1] if assigned else None
         self._set_current_assignment(last_result)
         status = self._summary["draw"]["estado"].replace("_", " ").title()
         self._phase_title.set(f"Simulación lista · {status}")

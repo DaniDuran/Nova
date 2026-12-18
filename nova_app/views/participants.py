@@ -248,6 +248,14 @@ class ParticipantsView(ttk.Frame):
         CycleDialog(self, on_save=self._cycle_created)
 
     def _cycle_created(self, cycle_id: int) -> None:
+        if self._search_after_id is not None:
+            try:
+                self.after_cancel(self._search_after_id)
+            except tk.TclError:
+                pass
+            self._search_after_id = None
+        self._search.set("")
+        self._filter.set("Todos")
         self._refresh_cycles(preferred_id=cycle_id)
 
     def _import_csv(self) -> None:
@@ -277,6 +285,7 @@ class ParticipantImportPreview(tk.Toplevel):
         self.geometry("900x490")
         self.transient(master.winfo_toplevel())
         self.grab_set()
+        self._render_after_id: str | None = None
         valid = sum(row.valid for row in rows)
         ttk.Label(self, text=f"Vista previa · {valid} válido(s) · {len(rows) - valid} con error", style="Section.TLabel").pack(anchor="w", padx=18, pady=(16, 10))
         frame = ttk.Frame(self, padding=(18, 0, 18, 0))
@@ -295,7 +304,7 @@ class ParticipantImportPreview(tk.Toplevel):
         self._table.configure(yscrollcommand=scrollbar.set)
         self._table.pack(side="left", fill="both", expand=True)
         scrollbar.pack(side="right", fill="y")
-        for index, row in enumerate(rows):
+        for index, row in enumerate(rows[:120]):
             result = "Lista para importar" if row.valid else row.issue
             self._table.insert(
                 "", "end", iid=str(index),
@@ -303,11 +312,39 @@ class ParticipantImportPreview(tk.Toplevel):
                         row.resident_type.title(), "Sí" if row.disability else "No", result),
                 tags=() if row.valid else ("invalid",),
             )
+        if len(rows) > 120:
+            self._render_after_id = self.after(1, lambda: self._render_batch(120))
         footer = ttk.Frame(self, padding=18)
         footer.pack(fill="x")
         ttk.Button(footer, text="Guardar errores CSV", command=self._save_errors).pack(side="left")
         ttk.Button(footer, text="Cerrar", command=self.destroy).pack(side="right", padx=(8, 0))
         ttk.Button(footer, text=f"Importar {valid} válida(s)", style="Accent.TButton", state="normal" if valid else "disabled", command=self._import).pack(side="right")
+
+    def _render_batch(self, start: int) -> None:
+        self._render_after_id = None
+        if not self.winfo_exists():
+            return
+        end = min(start + 120, len(self._rows))
+        for index in range(start, end):
+            row = self._rows[index]
+            result = "Lista para importar" if row.valid else row.issue
+            self._table.insert(
+                "", "end", iid=str(index),
+                values=(row.line, f"{row.tower} - {row.apartment}", "Sí" if row.participates else "No",
+                        row.resident_type.title(), "Sí" if row.disability else "No", result),
+                tags=() if row.valid else ("invalid",),
+            )
+        if end < len(self._rows):
+            self._render_after_id = self.after(1, lambda: self._render_batch(end))
+
+    def destroy(self) -> None:
+        if self._render_after_id is not None:
+            try:
+                self.after_cancel(self._render_after_id)
+            except tk.TclError:
+                pass
+            self._render_after_id = None
+        super().destroy()
 
     def _import(self) -> None:
         count = sum(row.valid for row in self._rows)
@@ -318,9 +355,18 @@ class ParticipantImportPreview(tk.Toplevel):
         except ValueError as exc:
             messagebox.showerror("No se pudo importar", str(exc), parent=self)
             return
-        self._on_import()
-        messagebox.showinfo("Importación completada", f"Se importaron {imported} inscripción(es).", parent=self)
+        parent = self.master
+        callback = self._on_import
         self.destroy()
+        try:
+            if parent.winfo_exists():
+                parent.after_idle(callback)
+                messagebox.showinfo(
+                    "Importación completada", f"Se importaron {imported} inscripción(es).",
+                    parent=parent.winfo_toplevel(),
+                )
+        except tk.TclError:
+            pass
 
     def _save_errors(self) -> None:
         errors = [row for row in self._rows if row.issue]
