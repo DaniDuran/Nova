@@ -77,10 +77,14 @@ def create_unit(
         raise
 
 
-def delete_unit(unit_id: int, database_path: str | Path | None = None) -> None:
-    """Elimina una unidad solo si no forma parte de otros registros o del historial."""
-    try:
-        with open_database(database_path) as connection:
+def delete_units(
+    unit_ids: list[int], database_path: str | Path | None = None,
+) -> tuple[int, list[tuple[int, str]]]:
+    """Elimina en una transacción las unidades que no tengan dependencias protegidas."""
+    deleted = 0
+    blocked: list[tuple[int, str]] = []
+    with open_database(database_path) as connection:
+        for unit_id in dict.fromkeys(unit_ids):
             drawn = connection.execute(
                 "SELECT 1 FROM participaciones_ciclo pc JOIN sorteos s ON s.ciclo_id = pc.ciclo_id "
                 "JOIN ciclos_sorteo c ON c.id = pc.ciclo_id "
@@ -88,25 +92,39 @@ def delete_unit(unit_id: int, database_path: str | Path | None = None) -> None:
                 (unit_id,),
             ).fetchone()
             if drawn:
-                raise ValueError("Esta unidad pertenece a un sorteo iniciado; sus datos est\u00e1n congelados.")
+                blocked.append((unit_id, "Esta unidad pertenece a un sorteo iniciado; sus datos están congelados."))
+                continue
             row = connection.execute(
                 "SELECT torre, apartamento, estado, observaciones FROM unidades_residenciales WHERE id = ?",
                 (unit_id,),
             ).fetchone()
             if row is None:
-                raise ValueError("La unidad seleccionada ya no existe.")
-            connection.execute("DELETE FROM unidades_residenciales WHERE id = ?", (unit_id,))
+                blocked.append((unit_id, "La unidad seleccionada ya no existe."))
+                continue
+            try:
+                connection.execute("DELETE FROM unidades_residenciales WHERE id = ?", (unit_id,))
+            except sqlite3.IntegrityError as exc:
+                if "FOREIGN KEY constraint failed" in str(exc):
+                    blocked.append((
+                        unit_id,
+                        "No se puede eliminar la unidad porque tiene vehículos, inscripciones o historial asociado. "
+                        "Puede marcarla como inactiva para conservar sus datos.",
+                    ))
+                    continue
+                raise
             record_audit(
                 connection, action="ELIMINAR_UNIDAD", entity="UNIDAD", entity_id=unit_id,
                 before=dict(row), detail="Unidad eliminada del inventario.",
             )
-    except sqlite3.IntegrityError as exc:
-        if "FOREIGN KEY constraint failed" in str(exc):
-            raise ValueError(
-                "No se puede eliminar la unidad porque tiene veh\u00edculos, inscripciones o historial asociado. "
-                "Puede marcarla como inactiva para conservar sus datos."
-            ) from exc
-        raise
+            deleted += 1
+    return deleted, blocked
+
+
+def delete_unit(unit_id: int, database_path: str | Path | None = None) -> None:
+    """Elimina una unidad y conserva la interfaz de borrado individual."""
+    deleted, blocked = delete_units([unit_id], database_path)
+    if not deleted and blocked:
+        raise ValueError(blocked[0][1])
 
 
 def update_unit(

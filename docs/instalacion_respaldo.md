@@ -2,7 +2,7 @@
 
 ## Instalar en Windows
 
-Ejecute `installer-output\NOVA-app-Setup-0.1.17.exe`. El instalador funciona por usuario, ofrece un acceso directo al escritorio y permite iniciar NOVA-app al terminar. No se requiere instalar Python, SQLite ni dependencias. En el primer inicio se crea la cuenta de administrador.
+Ejecute `installer-output\NOVA-app-Setup-0.1.18.exe`. El instalador funciona por usuario, ofrece un acceso directo al escritorio y permite iniciar NOVA-app al terminar. No se requiere instalar Python, SQLite ni dependencias. En el primer inicio se crea la cuenta de administrador.
 
 La aplicación está preparada para Windows 10 y Windows 11. Los datos quedan fuera de la carpeta de instalación, en `%LOCALAPPDATA%\NOVA-app\data`, y se conservan al actualizar o desinstalar el programa.
 
@@ -25,7 +25,7 @@ python -m pip install -r requirements-build.txt
 .\build_windows.ps1
 ```
 
-El ejecutable autocontenido queda en `dist\NOVA-app.exe`. Si Inno Setup 6 está instalado, el script genera `installer-output\NOVA-app-Setup-0.1.17.exe`. La base de datos no se distribuye; NOVA-app crea una base local en el primer inicio.
+El ejecutable autocontenido queda en `dist\NOVA-app.exe`. Si Inno Setup 6 está instalado, el script genera `installer-output\NOVA-app-Setup-0.1.18.exe`. La base de datos no se distribuye; NOVA-app crea una base local en el primer inicio.
 
 ## Actualizar
 

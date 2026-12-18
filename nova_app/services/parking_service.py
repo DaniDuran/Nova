@@ -314,34 +314,52 @@ def write_parking_import_error_report(csv_path: str | Path, rows: list[ParkingIm
     return destination
 
 
-def delete_parking(parking_id: int, database_path: str | Path | None = None) -> None:
-    """Elimina un espacio solo si no participa en propuestas o asignaciones guardadas."""
-    try:
-        with open_database(database_path) as connection:
-            pending_draw = connection.execute(
-                "SELECT 1 FROM ciclos_sorteo c JOIN sorteos s ON s.ciclo_id = c.id "
-                "WHERE c.estado NOT IN ('CERRADO', 'CANCELADO') LIMIT 1"
-            ).fetchone()
-            if pending_draw:
-                raise ValueError("El inventario est\u00e1 congelado mientras un sorteo est\u00e1 en revisi\u00f3n.")
+def delete_parkings(
+    parking_ids: list[int], database_path: str | Path | None = None,
+) -> tuple[int, list[tuple[int, str]]]:
+    """Elimina en una transacción los parqueaderos no protegidos por el historial."""
+    deleted = 0
+    blocked: list[tuple[int, str]] = []
+    with open_database(database_path) as connection:
+        pending_draw = connection.execute(
+            "SELECT 1 FROM ciclos_sorteo c JOIN sorteos s ON s.ciclo_id = c.id "
+            "WHERE c.estado NOT IN ('CERRADO', 'CANCELADO') LIMIT 1"
+        ).fetchone()
+        if pending_draw:
+            reason = "El inventario está congelado mientras un sorteo está en revisión."
+            return 0, [(parking_id, reason) for parking_id in dict.fromkeys(parking_ids)]
+        for parking_id in dict.fromkeys(parking_ids):
             row = connection.execute(
                 "SELECT codigo, tipo_parqueadero_id, nivel, zona, ubicacion, estado, observaciones "
                 "FROM parqueaderos WHERE id = ?", (parking_id,)
             ).fetchone()
             if row is None:
-                raise ValueError("El parqueadero seleccionado ya no existe.")
-            connection.execute("DELETE FROM parqueaderos WHERE id = ?", (parking_id,))
+                blocked.append((parking_id, "El parqueadero seleccionado ya no existe."))
+                continue
+            try:
+                connection.execute("DELETE FROM parqueaderos WHERE id = ?", (parking_id,))
+            except sqlite3.IntegrityError as exc:
+                if "FOREIGN KEY constraint failed" in str(exc):
+                    blocked.append((
+                        parking_id,
+                        "No se puede eliminar este parqueadero porque está ligado a resultados o asignaciones históricas. "
+                        "Puede inhabilitarlo para conservar el historial.",
+                    ))
+                    continue
+                raise
             record_audit(
                 connection, action="ELIMINAR_PARQUEADERO", entity="PARQUEADERO", entity_id=parking_id,
                 before=dict(row), detail="Parqueadero eliminado del inventario.",
             )
-    except sqlite3.IntegrityError as exc:
-        if "FOREIGN KEY constraint failed" in str(exc):
-            raise ValueError(
-                "No se puede eliminar este parqueadero porque est\u00e1 ligado a resultados o asignaciones hist\u00f3ricas. "
-                "Puede inhabilitarlo para conservar el historial."
-            ) from exc
-        raise
+            deleted += 1
+    return deleted, blocked
+
+
+def delete_parking(parking_id: int, database_path: str | Path | None = None) -> None:
+    """Elimina un parqueadero y conserva la interfaz de borrado individual."""
+    deleted, blocked = delete_parkings([parking_id], database_path)
+    if not deleted and blocked:
+        raise ValueError(blocked[0][1])
 
 
 def _fold(value: str) -> str:

@@ -141,13 +141,15 @@ def set_vehicle_state(
         )
 
 
-def delete_vehicle(
-    vehicle_id: int, cycle_id: int, database_path: str | Path | None = None
-) -> None:
-    """Elimina un veh\u00edculo del inventario si no est\u00e1 ligado al historial del sorteo."""
-    try:
-        with open_database(database_path) as connection:
-            _ensure_cycle_open(connection, cycle_id)
+def delete_vehicles(
+    vehicle_ids: list[int], cycle_id: int, database_path: str | Path | None = None,
+) -> tuple[int, list[tuple[int, str]]]:
+    """Elimina en una transacción los vehículos del ciclo que no tienen historial."""
+    deleted = 0
+    blocked: list[tuple[int, str]] = []
+    with open_database(database_path) as connection:
+        _ensure_cycle_open(connection, cycle_id)
+        for vehicle_id in dict.fromkeys(vehicle_ids):
             row = connection.execute(
                 "SELECT v.unidad_id, v.tipo_vehiculo_id, v.placa, v.marca, v.modelo, v.estado, "
                 "u.torre, u.apartamento FROM vehiculos v "
@@ -157,19 +159,34 @@ def delete_vehicle(
                 (vehicle_id, cycle_id),
             ).fetchone()
             if row is None:
-                raise ValueError("El veh\u00edculo seleccionado ya no pertenece a este ciclo.")
-            connection.execute("DELETE FROM vehiculos WHERE id = ?", (vehicle_id,))
+                blocked.append((vehicle_id, "El vehículo ya no pertenece a este ciclo."))
+                continue
+            try:
+                connection.execute("DELETE FROM vehiculos WHERE id = ?", (vehicle_id,))
+            except sqlite3.IntegrityError as exc:
+                if "FOREIGN KEY constraint failed" in str(exc):
+                    blocked.append((
+                        vehicle_id,
+                        "No se puede eliminar este vehículo porque está ligado a un sorteo o asignación histórica. "
+                        "Puede inactivarlo para conservar el historial.",
+                    ))
+                    continue
+                raise
             record_audit(
                 connection, action="ELIMINAR_VEHICULO", entity="VEHICULO", entity_id=vehicle_id,
-                cycle_id=cycle_id, before=dict(row), detail="Veh\u00edculo eliminado del inventario.",
+                cycle_id=cycle_id, before=dict(row), detail="Vehículo eliminado del inventario.",
             )
-    except sqlite3.IntegrityError as exc:
-        if "FOREIGN KEY constraint failed" in str(exc):
-            raise ValueError(
-                "No se puede eliminar este veh\u00edculo porque est\u00e1 ligado a un sorteo o a una asignaci\u00f3n hist\u00f3rica. "
-                "Puede inactivarlo para conservar el historial."
-            ) from exc
-        raise
+            deleted += 1
+    return deleted, blocked
+
+
+def delete_vehicle(
+    vehicle_id: int, cycle_id: int, database_path: str | Path | None = None
+) -> None:
+    """Elimina un vehículo y conserva la interfaz de borrado individual."""
+    deleted, blocked = delete_vehicles([vehicle_id], cycle_id, database_path)
+    if not deleted and blocked:
+        raise ValueError(blocked[0][1])
 
 
 def preview_vehicles_csv(

@@ -8,10 +8,11 @@ import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
 from nova_app.config.settings import COLORS
+from nova_app.views.bulk_delete import delete_selected_rows, select_all_visible
 from nova_app.services.cycle_service import list_cycles
 from nova_app.services.vehicles_service import (
     VehicleImportRow,
-    delete_vehicle,
+    delete_vehicles,
     import_valid_vehicles,
     list_vehicles,
     preview_vehicles_csv,
@@ -54,6 +55,7 @@ class VehiclesView(ttk.Frame):
         search.pack(side="left")
         search.bind("<KeyRelease>", lambda _event: self.refresh())
         ttk.Button(toolbar, text="Activar / desactivar", command=self._toggle_state).pack(side="right", padx=(8, 0))
+        ttk.Button(toolbar, text="Seleccionar todo", command=lambda: select_all_visible(self._table)).pack(side="right", padx=(8, 0))
         ttk.Button(toolbar, text="Eliminar", command=self._delete_selected).pack(side="right", padx=(8, 0))
         ttk.Button(toolbar, text="Editar", command=self._edit_selected).pack(side="right", padx=(8, 0))
         ttk.Button(toolbar, text="Nuevo vehículo", style="Accent.TButton", command=self._create).pack(side="right")
@@ -61,7 +63,7 @@ class VehiclesView(ttk.Frame):
         frame = ttk.Frame(self)
         frame.pack(fill="both", expand=True)
         columns = ("unit", "plate", "type", "brand", "model", "state")
-        self._table = ttk.Treeview(frame, columns=columns, show="headings", selectmode="browse")
+        self._table = ttk.Treeview(frame, columns=columns, show="headings", selectmode="extended")
         for column, label, width in (
             ("unit", "UNIDAD", 145), ("plate", "PLACA", 110), ("type", "TIPO DE VEHÍCULO", 230),
             ("brand", "MARCA", 140), ("model", "MODELO", 135), ("state", "ESTADO", 105),
@@ -132,6 +134,9 @@ class VehiclesView(ttk.Frame):
         if not selection:
             messagebox.showinfo("Selección requerida", "Seleccione un vehículo de la tabla.", parent=self)
             return cycle_id, None
+        if len(selection) > 1:
+            messagebox.showinfo("Selección múltiple", "Edite o cambie el estado de un solo vehículo a la vez.", parent=self)
+            return cycle_id, None
         item_id = int(selection[0])
         current = next((row for row in list_vehicles(cycle_id) if row["id"] == item_id), None)
         return cycle_id, current
@@ -156,22 +161,14 @@ class VehiclesView(ttk.Frame):
         self.refresh()
 
     def _delete_selected(self) -> None:
-        cycle_id, current = self._selected()
-        if cycle_id is None or current is None:
+        cycle_id = self._current_cycle()
+        if cycle_id is None:
             return
-        vehicle_name = current["placa"] or f"{current['torre']} - {current['apartamento']}"
-        if not messagebox.askyesno(
-            "Eliminar veh\u00edculo",
-            f"¿Eliminar el veh\u00edculo {vehicle_name} del inventario? Los veh\u00edculos ligados a sorteos o asignaciones hist\u00f3ricas se conservan.",
-            parent=self,
-        ):
-            return
-        try:
-            delete_vehicle(current["id"], cycle_id)
-        except ValueError as exc:
-            messagebox.showerror("No se pudo eliminar", str(exc), parent=self)
-            return
-        self.refresh()
+        delete_selected_rows(
+            self, self._table, "vehículo", lambda item_ids: delete_vehicles(item_ids, cycle_id),
+            self.refresh, lambda values: str(values[1] or values[0]),
+            "Los vehículos ligados a sorteos o asignaciones históricas se conservarán.",
+        )
 
     def _import_csv(self) -> None:
         cycle_id = self._current_cycle()

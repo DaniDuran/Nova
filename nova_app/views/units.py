@@ -6,10 +6,11 @@ import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
 from nova_app.config.settings import COLORS
+from nova_app.views.bulk_delete import delete_selected_rows, select_all_visible
 from nova_app.services.units_service import (
     UnitImportRow,
     create_unit,
-    delete_unit,
+    delete_units,
     get_unit,
     import_valid_units,
     list_units,
@@ -49,6 +50,7 @@ class UnitsView(ttk.Frame):
         state_filter.pack(side="left")
         state_filter.bind("<<ComboboxSelected>>", lambda _event: self.refresh())
         ttk.Button(toolbar, text="Importar CSV", command=self._import_csv).pack(side="right", padx=(8, 0))
+        ttk.Button(toolbar, text="Seleccionar todo", command=lambda: select_all_visible(self._table)).pack(side="right", padx=(8, 0))
         ttk.Button(toolbar, text="Eliminar", command=self._delete_selected).pack(side="right", padx=(8, 0))
         ttk.Button(toolbar, text="Editar", command=self._edit_selected).pack(side="right", padx=(8, 0))
         ttk.Button(toolbar, text="Nueva unidad", style="Accent.TButton", command=self._create).pack(side="right")
@@ -56,7 +58,7 @@ class UnitsView(ttk.Frame):
         table_frame = ttk.Frame(self)
         table_frame.pack(fill="both", expand=True)
         columns = ("tower", "apartment", "state", "observations")
-        self._table = ttk.Treeview(table_frame, columns=columns, show="headings", selectmode="browse")
+        self._table = ttk.Treeview(table_frame, columns=columns, show="headings", selectmode="extended")
         self._table.heading("tower", text="TORRE / BLOQUE")
         self._table.heading("apartment", text="APARTAMENTO")
         self._table.heading("state", text="ESTADO")
@@ -93,6 +95,9 @@ class UnitsView(ttk.Frame):
         if not selected:
             messagebox.showinfo("Seleccionar unidad", "Seleccione primero una unidad de la tabla.", parent=self)
             return
+        if len(selected) > 1:
+            messagebox.showinfo("Editar unidad", "Para editar, seleccione una sola unidad.", parent=self)
+            return
         try:
             UnitDialog(self, int(selected[0]), self.refresh)
         except ValueError as exc:
@@ -100,24 +105,11 @@ class UnitsView(ttk.Frame):
             self.refresh()
 
     def _delete_selected(self) -> None:
-        selected = self._table.selection()
-        if not selected:
-            messagebox.showinfo("Seleccionar unidad", "Seleccione primero una unidad de la tabla.", parent=self)
-            return
-        values = self._table.item(selected[0], "values")
-        label = f"{values[0]} - {values[1]}"
-        if not messagebox.askyesno(
-            "Eliminar unidad",
-            f"¿Eliminar la unidad {label}? Solo se puede eliminar si no tiene veh\u00edculos, inscripciones ni historial asociado.",
-            parent=self,
-        ):
-            return
-        try:
-            delete_unit(int(selected[0]))
-        except ValueError as exc:
-            messagebox.showerror("No se pudo eliminar", str(exc), parent=self)
-            return
-        self.refresh()
+        delete_selected_rows(
+            self, self._table, "unidad", delete_units, self.refresh,
+            lambda values: f"{values[0]} - {values[1]}",
+            "Las unidades con vehículos, inscripciones o historial asociado se conservarán.",
+        )
 
     def _import_csv(self) -> None:
         filename = filedialog.askopenfilename(

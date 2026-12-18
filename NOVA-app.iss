@@ -1,5 +1,5 @@
 #define MyAppName "NOVA-app"
-#define MyAppVersion "0.1.17"
+#define MyAppVersion "0.1.18"
 #define MyAppPublisher "NOVA"
 #define MyAppExeName "NOVA-app.exe"
 

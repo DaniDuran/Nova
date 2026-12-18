@@ -8,6 +8,7 @@ import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
 from nova_app.config.settings import COLORS
+from nova_app.views.bulk_delete import select_all_visible
 from nova_app.services.cycle_service import list_cycles
 from nova_app.services.participants_service import (
     ParticipantImportRow,
@@ -74,6 +75,7 @@ class ParticipantsView(ttk.Frame):
         filter_box.bind("<<ComboboxSelected>>", lambda _event: self.refresh())
         ttk.Button(toolbar, text="Quitar prioridad", command=lambda: self._set_priority(False)).pack(side="right", padx=(7, 0))
         ttk.Button(toolbar, text="Prioridad discapacidad", command=lambda: self._set_priority(True)).pack(side="right", padx=(7, 0))
+        ttk.Button(toolbar, text="Seleccionar todo", command=lambda: select_all_visible(self._table)).pack(side="right", padx=(7, 0))
         ttk.Button(toolbar, text="Quitar inscripci\u00f3n", command=self._delete_selected).pack(side="right", padx=(7, 0))
         ttk.Button(toolbar, text="Excluir", command=lambda: self._set_participation(False)).pack(side="right", padx=(7, 0))
         ttk.Button(toolbar, text="Aplicar tipo", command=self._set_resident_type).pack(side="right", padx=(7, 0))

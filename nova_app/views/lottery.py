@@ -30,6 +30,8 @@ class LotteryView(ttk.Frame):
         self._available_parking = 0
         self._animated_assignments = 0
         self._paused = False
+        self._paused_by_navigation = False
+        self._hidden = False
         self._after_id: str | None = None
         self._is_presenting = False
         self._build()
@@ -166,10 +168,48 @@ class LotteryView(ttk.Frame):
         self._load_selected_cycle()
 
     def refresh(self) -> None:
+        self._hidden = False
+        if not self._is_presenting:
+            self._refresh_cycles()
+            return
+
+        selected = self._cycle_map.get(self._cycle_label.get())
+        selected_id = selected["id"] if selected else None
+        rows = list_cycles()
+        refreshed = {
+            f"{row['id']} — {row['nombre']} ({row['estado'].replace('_', ' ').title()})": row
+            for row in rows
+        }
+        self._cycle_map = refreshed
+        self._cycle_picker.configure(values=tuple(refreshed))
+        current_label = next(
+            (label for label, row in refreshed.items() if row["id"] == selected_id), None,
+        )
+        if current_label is not None:
+            self._cycle_label.set(current_label)
+            if self._paused_by_navigation:
+                self._paused = False
+                self._paused_by_navigation = False
+                self._pause_button.configure(state="normal")
+                self._continue_button.configure(state="disabled")
+                self._after_id = self.after(1, self._advance_presentation)
+            return
+
+        self._stop_playback()
         self._refresh_cycles()
 
     def on_hide(self) -> None:
-        self._stop_playback()
+        self._hidden = True
+        if not self._is_presenting or self._paused:
+            return
+        if self._after_id is not None:
+            try:
+                self.after_cancel(self._after_id)
+            except tk.TclError:
+                pass
+            self._after_id = None
+        self._paused = True
+        self._paused_by_navigation = True
 
     def _load_selected_cycle(self) -> None:
         cycle = self._cycle_map.get(self._cycle_label.get())
@@ -228,6 +268,7 @@ class LotteryView(ttk.Frame):
             return
         self._stop_playback()
         self._is_presenting = True
+        self._paused_by_navigation = False
         self._presentation_index = 0
         self._total_parking = int(self._summary.get("total_parking", 0))
         self._available_parking = self._total_parking
@@ -362,6 +403,7 @@ class LotteryView(ttk.Frame):
         if not self._is_presenting or self._paused:
             return
         self._paused = True
+        self._paused_by_navigation = False
         if self._after_id is not None:
             try:
                 self.after_cancel(self._after_id)
@@ -376,6 +418,7 @@ class LotteryView(ttk.Frame):
     def _continue(self) -> None:
         if self._is_presenting and self._paused:
             self._paused = False
+            self._paused_by_navigation = False
             self._continue_button.configure(state="disabled")
             self._pause_button.configure(state="normal")
             self._advance_presentation()
@@ -527,13 +570,14 @@ class LotteryView(ttk.Frame):
         self._animated_assignments = len(assigned)
         self._available_parking = max(0, self._total_parking - len(assigned))
         self._draw_availability()
-        last_result = self._summary["results"][-1] if self._summary["results"] else None
+        last_result = assigned[-1] if assigned else None
         self._set_current_assignment(last_result)
         self._finish_presentation()
 
     def _stop_playback(self) -> None:
         self._is_presenting = False
         self._paused = False
+        self._paused_by_navigation = False
         if self._after_id is not None:
             try:
                 self.after_cancel(self._after_id)

@@ -26,9 +26,9 @@ Las importaciones aceptan archivos UTF-8 y presentan una vista previa antes de g
 
 ## Eliminar registros
 
-- En **Unidades residenciales**, **Vehículos** y **Parqueaderos**, seleccione el registro y pulse **Eliminar**. La aplicación pide confirmación. Si hay vehículos, inscripciones, resultados o asignaciones relacionados, el registro queda protegido; desactívelo o inhabilítelo para conservar el historial.
+- En **Unidades residenciales**, **Vehículos** y **Parqueaderos**, seleccione varias filas con Ctrl/Mayús o pulse **Seleccionar todo** y luego **Eliminar**. La selección total aplica a las filas visibles según los filtros actuales. La aplicación pide confirmación y muestra los registros protegidos por vehículos, inscripciones, resultados o asignaciones; esos datos se conservan para proteger el historial.
 - En **Participantes**, seleccione una o más unidades y use **Quitar inscripción** para retirarlas del ciclo abierto antes de iniciar un sorteo. Esto no elimina la unidad ni sus vehículos.
-- En **Ciclos y sorteos**, un administrador puede seleccionar **Eliminar ciclo** para borrar permanentemente el ciclo, sus inscripciones, sorteos, resultados, aprobaciones y asignaciones. Debe escribir `ELIMINAR` para confirmar. Las unidades, vehículos y parqueaderos se conservan; los eventos de auditoría quedan sin vínculo al ciclo eliminado.
+- En **Ciclos y sorteos**, un administrador puede seleccionar varios ciclos o pulsar **Seleccionar todo** y usar **Eliminar ciclos**. Debe escribir `ELIMINAR` para confirmar; se borran también las inscripciones, sorteos, resultados, aprobaciones y asignaciones de los ciclos seleccionados. Las unidades, vehículos y parqueaderos se conservan; los eventos de auditoría quedan sin vínculo a los ciclos eliminados.
 - Las eliminaciones quedan anotadas en **Auditoría**; al borrar un ciclo, sus registros de auditoría anteriores permanecen sin vínculo al ciclo eliminado.
 
 ## Simular, aprobar y ejecutar
@@ -36,7 +36,7 @@ Las importaciones aceptan archivos UTF-8 y presentan una vista previa antes de g
 1. En **Ciclos y sorteos**, seleccione el ciclo abierto y pulse **Cerrar inscripciones**. Esto congela participantes y vehículos; todavía no finaliza el ciclo.
 2. Abra **Ejecutar sorteo** y seleccione ese ciclo con inscripciones cerradas.
 3. Confirme **Iniciar sorteo**. NOVA-app crea un respaldo automático, genera una semilla aleatoria segura, congela una fotografía lógica de las entradas y calcula las seis fases. La semilla y los hashes quedan disponibles para reproducir y auditar el resultado.
-4. La animación da la bienvenida a propietarios y presenta cada placa y parqueadero al intervalo configurado, mientras actualiza la disponibilidad. Hace una pausa antes de dar la bienvenida a arrendatarios. El operador puede pausar, continuar u omitir la animación.
+4. La animación da la bienvenida a propietarios y presenta cada placa y parqueadero al intervalo configurado, mientras actualiza la disponibilidad. Hace una pausa antes de dar la bienvenida a arrendatarios. Si cambia de pantalla, el sorteo se pausa y se reanuda en el mismo punto al regresar. El operador también puede pausarlo, continuarlo u omitir la animación.
 5. Un usuario con perfil **Administrador** revisa el resultado y selecciona **Aprobar resultado**. La aprobación habilita la ejecución definitiva; por sí sola todavía no asigna los espacios.
 6. Seleccione **Ejecutar asignaciones definitivas**, escriba `EJECUTAR` y confirme. NOVA-app crea otro respaldo SQLite y aplica las asignaciones en una transacción. El ciclo pasa al estado **Ejecutado**.
 7. Para finalizar la convocatoria, vuelva a **Ciclos y sorteos**, seleccione la fila del ciclo en estado **Ejecutado** y pulse **Cerrar ciclo ejecutado**. Confirme. El historial se conserva. Al crear un ciclo nuevo, los espacios previamente asignados vuelven a estar disponibles para esa convocatoria.

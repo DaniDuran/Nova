@@ -6,9 +6,10 @@ import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
 from nova_app.config.settings import COLORS
+from nova_app.views.bulk_delete import delete_selected_rows, select_all_visible
 from nova_app.services.parking_service import (
     ParkingImportRow,
-    delete_parking,
+    delete_parkings,
     import_valid_parking,
     list_parking,
     list_parking_types,
@@ -53,6 +54,7 @@ class ParkingView(ttk.Frame):
         type_filter.pack(side="left")
         type_filter.bind("<<ComboboxSelected>>", lambda _event: self.refresh())
         ttk.Button(toolbar, text="Importar CSV", command=self._import_csv).pack(side="right", padx=(8, 0))
+        ttk.Button(toolbar, text="Seleccionar todo", command=lambda: select_all_visible(self._table)).pack(side="right", padx=(8, 0))
         ttk.Button(toolbar, text="Eliminar", command=self._delete_selected).pack(side="right", padx=(8, 0))
         ttk.Button(toolbar, text="Editar", command=self._edit_selected).pack(side="right", padx=(8, 0))
         ttk.Button(toolbar, text="Nuevo parqueadero", style="Accent.TButton", command=self._create).pack(side="right")
@@ -60,7 +62,7 @@ class ParkingView(ttk.Frame):
         table_frame = ttk.Frame(self)
         table_frame.pack(fill="both", expand=True)
         columns = ("code", "type", "location", "dimensions", "priority", "observations", "state")
-        self._table = ttk.Treeview(table_frame, columns=columns, show="headings", selectmode="browse")
+        self._table = ttk.Treeview(table_frame, columns=columns, show="headings", selectmode="extended")
         for column, label, width in (
             ("code", "CÓDIGO", 100), ("type", "TIPO", 150), ("location", "UBICACIÓN", 155),
             ("dimensions", "DIMENSIONES", 105), ("priority", "PRIORIDAD", 100),
@@ -118,6 +120,9 @@ class ParkingView(ttk.Frame):
         if not selected:
             messagebox.showinfo("Seleccionar parqueadero", "Seleccione primero un parqueadero de la tabla.", parent=self)
             return
+        if len(selected) > 1:
+            messagebox.showinfo("Editar parqueadero", "Para editar, seleccione un solo parqueadero.", parent=self)
+            return
         row = self._table.item(selected[0], "values")
         from nova_app.services.parking_service import get_parking
         try:
@@ -129,24 +134,11 @@ class ParkingView(ttk.Frame):
         ParkingDialog(self, self._types, values, self.refresh)
 
     def _delete_selected(self) -> None:
-        selected = self._table.selection()
-        if not selected:
-            messagebox.showinfo("Seleccionar parqueadero", "Seleccione primero un parqueadero de la tabla.", parent=self)
-            return
-        values = self._table.item(selected[0], "values")
-        code = values[0]
-        if not messagebox.askyesno(
-            "Eliminar parqueadero",
-            f"¿Eliminar el parqueadero {code}? Los espacios vinculados a sorteos o asignaciones hist\u00f3ricas se conservan.",
-            parent=self,
-        ):
-            return
-        try:
-            delete_parking(int(selected[0]))
-        except ValueError as exc:
-            messagebox.showerror("No se pudo eliminar", str(exc), parent=self)
-            return
-        self.refresh()
+        delete_selected_rows(
+            self, self._table, "parqueadero", delete_parkings, self.refresh,
+            lambda values: str(values[0]),
+            "Los parqueaderos ligados a sorteos o asignaciones históricas se conservarán.",
+        )
 
 
 class ParkingImportPreview(tk.Toplevel):

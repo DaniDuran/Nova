@@ -16,6 +16,7 @@ from nova_app.services.cycle_service import (
     list_cycles,
     reopen_cycle_registrations,
 )
+from nova_app.views.bulk_delete import select_all_visible
 
 
 class CyclesView(ttk.Frame):
@@ -38,10 +39,11 @@ class CyclesView(ttk.Frame):
         ttk.Button(toolbar, text="Cerrar ciclo ejecutado", command=self._close_completed).pack(side="right", padx=(0, 8))
         ttk.Button(toolbar, text="Cerrar inscripciones", command=self._close_registration).pack(side="right", padx=(0, 8))
         ttk.Button(toolbar, text="Reabrir inscripciones", command=self._reopen_registration).pack(side="right", padx=(0, 8))
-        ttk.Button(toolbar, text="Eliminar ciclo", command=self._delete).pack(side="right", padx=(0, 8))
+        ttk.Button(toolbar, text="Seleccionar todo", command=lambda: select_all_visible(self._table)).pack(side="right", padx=(0, 8))
+        ttk.Button(toolbar, text="Eliminar ciclos", command=self._delete).pack(side="right", padx=(0, 8))
         frame = ttk.Frame(self)
         frame.pack(fill="both", expand=True)
-        self._table = ttk.Treeview(frame, columns=("name", "start", "close", "state"), show="headings")
+        self._table = ttk.Treeview(frame, columns=("name", "start", "close", "state"), show="headings", selectmode="extended")
         for column, label, width in (
             ("name", "CICLO", 340), ("start", "INICIO", 160),
             ("close", "CIERRE DE INSCRIPCIONES", 205), ("state", "ESTADO", 180),
@@ -73,6 +75,9 @@ class CyclesView(ttk.Frame):
         selected = self._table.selection()
         if not selected:
             messagebox.showinfo("Seleccionar ciclo", "Seleccione un ciclo de la tabla.", parent=self)
+            return None
+        if len(selected) > 1:
+            messagebox.showinfo("Selección múltiple", "Esta acción requiere seleccionar un solo ciclo.", parent=self)
             return None
         item_id = int(selected[0])
         row = next((row for row in list_cycles() if row["id"] == item_id), None)
@@ -140,6 +145,66 @@ class CyclesView(ttk.Frame):
         self.refresh()
 
     def _delete(self) -> None:
+        selected = self._table.selection()
+        if not selected:
+            messagebox.showinfo("Seleccionar ciclos", "Seleccione uno o varios ciclos de la tabla.", parent=self)
+            return
+        if len(selected) == 1:
+            self._delete_one()
+            return
+
+        user = getattr(self.winfo_toplevel(), "active_user", None)
+        if not user or user.get("rol") != "ADMINISTRADOR":
+            messagebox.showerror("Permiso requerido", "Solo un administrador puede eliminar ciclos.", parent=self)
+            return
+        cycles_by_id = {row["id"]: row for row in list_cycles()}
+        selected_cycles = [cycles_by_id[int(item_id)] for item_id in selected if int(item_id) in cycles_by_id]
+        if len(selected_cycles) != len(selected):
+            self.refresh()
+            messagebox.showerror("Ciclos no disponibles", "Uno o más ciclos seleccionados ya no existen.", parent=self)
+            return
+        names = "\n".join(f"• {row['nombre']}" for row in selected_cycles[:8])
+        if len(selected_cycles) > 8:
+            names += f"\n• y {len(selected_cycles) - 8} ciclo(s) más."
+        if not messagebox.askyesno(
+            "Eliminar ciclos",
+            f"Se eliminarán permanentemente {len(selected_cycles)} ciclos y sus inscripciones, sorteos, "
+            f"resultados, aprobaciones y asignaciones. Los eventos de auditoría se conservarán sin vínculo.\n\n"
+            f"{names}\n\nEsta acción no se puede deshacer. ¿Continuar?",
+            icon="warning", parent=self,
+        ):
+            return
+        confirmation = simpledialog.askstring(
+            "Confirmación final",
+            f"Escriba ELIMINAR para borrar {len(selected_cycles)} ciclos y sus resultados:", parent=self,
+        )
+        if confirmation is None or confirmation.strip().upper() != "ELIMINAR":
+            messagebox.showinfo("Eliminación cancelada", "La confirmación no coincide. No se borró nada.", parent=self)
+            return
+
+        deleted = 0
+        blocked: list[tuple[str, str]] = []
+        for cycle in selected_cycles:
+            try:
+                delete_cycle(cycle["id"])
+            except (ValueError, sqlite3.Error) as exc:
+                blocked.append((cycle["nombre"], " ".join(str(exc).split())))
+            else:
+                deleted += 1
+        self.refresh()
+        if blocked:
+            details = "\n".join(f"• {name}: {reason}" for name, reason in blocked[:5])
+            if len(blocked) > 5:
+                details += f"\n• y {len(blocked) - 5} ciclo(s) más."
+            messagebox.showwarning(
+                "Eliminación parcial",
+                f"Se eliminaron {deleted} de {len(selected_cycles)} ciclos. "
+                f"{len(blocked)} no se pudieron eliminar:\n{details}", parent=self,
+            )
+        else:
+            messagebox.showinfo("Ciclos eliminados", f"Se eliminaron {deleted} ciclos.", parent=self)
+
+    def _delete_one(self) -> None:
         selected = self._selected_cycle()
         if selected is None:
             return
