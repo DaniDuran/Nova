@@ -1,0 +1,66 @@
+Desarrolla el módulo de INVENTARIO Y TIPOLOGÍA DE PARQUEADEROS para el sistema de gestión residencial.
+
+OBJETIVO:
+
+Registrar todos los espacios físicos de parqueadero del conjunto residencial y clasificar sus características.
+
+Cada parqueadero debe tener los siguientes campos:
+
+IDENTIFICACIÓN:
+- ID único.
+- Código del parqueadero.
+- Bloque, sótano o nivel.
+- Zona o ubicación.
+- Descripción adicional.
+
+TIPO DE VEHÍCULO PERMITIDO:
+- Carro.
+- Camioneta.
+- Moto.
+- Bicicleta o cicla.
+- Moto eléctrica.
+
+CARACTERÍSTICAS FÍSICAS:
+- Largo en metros.
+- Ancho en metros.
+- Área calculada automáticamente.
+- Altura máxima permitida.
+- Observaciones.
+
+TIPO DE USO:
+- Persona con discapacidad.
+- Visitante.
+- Uso general.
+- Personal de trabajo.
+
+ESTADO:
+- Disponible.
+- Asignado.
+- Reservado.
+- Inhabilitado.
+
+FUNCIONALIDADES:
+
+1. Crear, editar, consultar y eliminar registros, siempre que no existan dependencias que impidan su eliminación.
+2. Buscar por código, ubicación y tipología.
+3. Filtrar por tipo de vehículo.
+4. Filtrar por tipo de uso.
+5. Mostrar disponibilidad.
+6. Importar inventario desde Excel.
+7. Exportar inventario a Excel.
+8. Visualizar el inventario en una tabla.
+9. Mostrar estadísticas por tipología y disponibilidad.
+
+REGLAS:
+
+- No permitir códigos duplicados.
+- No permitir dimensiones negativas o iguales a cero.
+- Los parqueaderos inhabilitados no pueden participar en sorteos.
+- Los espacios de visitantes y personal de trabajo deben manejarse según las reglas de asignación configuradas.
+- No eliminar parqueaderos que tengan asignaciones históricas.
+
+INTERFAZ:
+
+Crear formularios claros y una tabla de consulta con filtros.
+
+Generar el código completo, los modelos SQLite, las validaciones y las pruebas correspondientes.

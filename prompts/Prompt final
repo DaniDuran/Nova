@@ -1,0 +1,39 @@
+Actúa como auditor de calidad de software y especialista en pruebas de sistemas de asignación.
+
+Realiza una auditoría funcional integral de la aplicación de gestión y sorteo de parqueaderos.
+
+Verifica los siguientes escenarios:
+
+1. Un apartamento con un vehículo.
+2. Un apartamento con varios vehículos del mismo tipo.
+3. Un apartamento con carro y moto.
+4. Un apartamento con moto y moto eléctrica.
+5. Un apartamento con carro, moto y bicicleta.
+6. Parqueaderos insuficientes para los participantes.
+7. Parqueaderos incompatibles con los vehículos.
+8. Unidades con excepciones autorizadas.
+9. Unidades sin vehículos registrados.
+10. Parqueaderos inhabilitados.
+11. Dos sorteos consecutivos.
+12. Intentos de asignar un mismo parqueadero a dos unidades.
+13. Intentos de exceder el máximo de cupos por unidad.
+14. Interrupción inesperada durante el sorteo.
+15. Restauración de copias de seguridad.
+
+Realiza pruebas de integridad referencial y concurrencia.
+
+Verifica que el resultado del sorteo sea reproducible utilizando la semilla registrada y la misma versión de las reglas y datos de entrada.
+
+Verifica que no sea posible modificar un sorteo cerrado sin dejar evidencia de auditoría.
+
+Entrega:
+
+- Informe de pruebas.
+- Errores encontrados.
+- Correcciones realizadas.
+- Pruebas unitarias.
+- Pruebas de integración.
+- Validación de la base de datos.
+- Informe final de estabilidad.
+
+No declares el sistema listo para producción si existen errores críticos en las reglas de asignación o en la integridad de los resultados.

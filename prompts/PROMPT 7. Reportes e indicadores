@@ -1,0 +1,47 @@
+Desarrolla el módulo de REPORTES Y TABLERO DE CONTROL.
+
+OBJETIVO:
+
+Permitir que la administración del conjunto consulte el estado general de los parqueaderos, las unidades residenciales y los sorteos.
+
+TABLERO PRINCIPAL:
+
+Mostrar los siguientes indicadores:
+
+- Total de parqueaderos.
+- Parqueaderos disponibles.
+- Parqueaderos asignados.
+- Parqueaderos inhabilitados.
+- Total de unidades residenciales.
+- Total de vehículos registrados.
+- Total de unidades participantes.
+- Total de asignaciones realizadas.
+
+REPORTES:
+
+1. Inventario general de parqueaderos.
+2. Parqueaderos por tipo de vehículo.
+3. Parqueaderos por tipo de uso.
+4. Unidades residenciales por torre.
+5. Vehículos por apartamento.
+6. Asignaciones por apartamento.
+7. Parqueaderos disponibles.
+8. Historial de sorteos.
+9. Unidades sin asignación.
+10. Excepciones autorizadas.
+11. Asignaciones adicionales.
+12. Historial de cambios.
+
+REQUERIMIENTOS:
+
+- Filtros por fecha, torre, tipo de vehículo y estado.
+- Exportación a Excel.
+- Generación de PDF.
+- Reportes imprimibles.
+- Encabezado con nombre del conjunto residencial.
+- Fecha y hora de generación.
+- Usuario que generó el reporte.
+
+Utilizar OpenPyXL para Excel y ReportLab para PDF.
+
+Mantener el procesamiento ligero y evitar cargar información innecesaria en memoria.

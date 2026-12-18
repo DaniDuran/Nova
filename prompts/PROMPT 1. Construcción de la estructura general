@@ -1,0 +1,64 @@
+Actúa como un arquitecto de software y desarrollador senior especializado en Python, aplicaciones de escritorio, bases de datos SQLite y sistemas de administración residencial.
+
+Necesito desarrollar una aplicación denominada:
+
+**SISTEMA DE GESTIÓN Y SORTEO DE PARQUEADEROS RESIDENCIALES**
+
+OBJETIVO:
+
+Construir una aplicación de escritorio para administrar el inventario de parqueaderos de un conjunto residencial, registrar las unidades residenciales y sus vehículos, configurar reglas de asignación y ejecutar sorteos automatizados para asignar los espacios disponibles.
+
+REQUISITOS TÉCNICOS:
+
+1. Lenguaje Python 3.
+2. Interfaz gráfica utilizando CustomTkinter.
+3. Base de datos SQLite.
+4. Arquitectura modular.
+5. Separación entre interfaz, lógica de negocio y acceso a datos.
+6. Funcionamiento completamente local, sin depender de Internet.
+7. Bajo consumo de memoria y procesador.
+8. Compatible con Windows 10 y Windows 11.
+9. Preparar la aplicación para empaquetarse como ejecutable mediante PyInstaller.
+
+ESTRUCTURA DEL PROYECTO:
+
+Crear una estructura organizada con las siguientes carpetas:
+
+- main.py
+- database/
+- models/
+- services/
+- views/
+- controllers/
+- reports/
+- assets/
+- backups/
+- tests/
+- config/
+
+REQUERIMIENTOS GENERALES:
+
+- Diseñar una interfaz moderna, intuitiva y profesional.
+- Implementar un menú lateral de navegación.
+- Mostrar un tablero principal con indicadores.
+- Implementar validaciones en todos los formularios.
+- Evitar registros duplicados.
+- Manejar excepciones y errores.
+- Implementar registros de auditoría.
+- Permitir copias de seguridad y restauración de la base de datos.
+- Utilizar transacciones para las operaciones críticas.
+- Mantener la integridad referencial de SQLite.
+
+IMPORTANTE:
+
+Antes de desarrollar, presenta:
+1. Arquitectura general.
+2. Diagrama de módulos.
+3. Modelo de datos.
+4. Relaciones entre tablas.
+5. Estructura de carpetas.
+6. Plan de desarrollo por etapas.
+
+No generes todo el código en un solo archivo. Desarrolla cada módulo de manera independiente y documentada.
+
+Cada etapa debe entregar código funcional, instrucciones de ejecución y pruebas básicas.

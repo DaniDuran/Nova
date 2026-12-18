@@ -1,0 +1,64 @@
+Desarrolla el módulo de UNIDADES RESIDENCIALES Y REGISTRO DE VEHÍCULOS.
+
+OBJETIVO:
+
+Registrar las unidades residenciales del conjunto y relacionarlas con los vehículos que participan en el proceso de asignación de parqueaderos.
+
+MÓDULO DE UNIDADES RESIDENCIALES:
+
+Cada unidad debe contener:
+
+- Identificador único.
+- Torre o bloque.
+- Número de apartamento.
+- Nombre del propietario.
+- Nombre del residente, si aplica.
+- Teléfono de contacto, opcional.
+- Correo electrónico, opcional.
+- Estado de la unidad: activa o inactiva.
+
+La combinación torre + apartamento debe ser única.
+
+MÓDULO DE VEHÍCULOS:
+
+Cada vehículo debe tener:
+
+- Identificador único.
+- Unidad residencial asociada.
+- Tipo de vehículo.
+- Placa, cuando aplique.
+- Marca.
+- Modelo.
+- Color.
+- Características adicionales.
+- Estado del registro.
+
+TIPOS DE VEHÍCULOS:
+
+- Carro.
+- Camioneta.
+- Moto.
+- Bicicleta o cicla.
+- Moto eléctrica.
+
+RELACIONES:
+
+Una unidad residencial puede registrar varios vehículos.
+
+Sin embargo, el hecho de registrar varios vehículos no significa que automáticamente tenga derecho a varios parqueaderos.
+
+Esta restricción será controlada por un módulo independiente de reglas de asignación.
+
+FUNCIONALIDADES:
+
+1. Crear, modificar y consultar unidades residenciales.
+2. Registrar varios vehículos por apartamento.
+3. Consultar los vehículos asociados a cada apartamento.
+4. Buscar por torre, apartamento y placa.
+5. Importar unidades y vehículos desde Excel.
+6. Exportar información.
+7. Mostrar el historial de vehículos.
+8. Evitar duplicidad de placas cuando corresponda.
+9. Permitir marcar vehículos como inactivos sin borrar el historial.
+
+Crear las tablas SQLite, relaciones, formularios y pruebas de funcionamiento.

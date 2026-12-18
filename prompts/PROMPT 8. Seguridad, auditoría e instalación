@@ -1,0 +1,72 @@
+Desarrolla el módulo de SEGURIDAD, AUDITORÍA Y DESPLIEGUE DE LA APLICACIÓN.
+
+SEGURIDAD:
+
+Crear un módulo de usuarios con los siguientes roles:
+
+1. Administrador.
+2. Operador.
+3. Consultor.
+
+PERMISOS:
+
+Administrador:
+- Acceso total.
+- Configurar reglas.
+- Crear usuarios.
+- Ejecutar y cerrar sorteos.
+- Autorizar excepciones.
+- Restaurar copias de seguridad.
+
+Operador:
+- Registrar parqueaderos.
+- Registrar unidades residenciales.
+- Registrar vehículos.
+- Consultar información.
+- Preparar procesos de sorteo.
+
+Consultor:
+- Consultar información.
+- Visualizar reportes.
+- Consultar resultados de sorteos.
+
+AUDITORÍA:
+
+Registrar:
+
+- Usuario.
+- Fecha y hora.
+- Acción realizada.
+- Tabla afectada.
+- Registro modificado.
+- Valor anterior.
+- Valor nuevo.
+
+COPIAS DE SEGURIDAD:
+
+Crear funcionalidades para:
+
+- Generar copias de seguridad automáticas.
+- Generar copias manuales.
+- Restaurar una copia.
+- Consultar fecha de última copia.
+- Validar la integridad de la base de datos.
+
+INSTALACIÓN:
+
+Preparar la aplicación para instalarse en un equipo corporativo Windows 10/11.
+
+Utilizar PyInstaller para generar un ejecutable.
+
+REQUISITOS:
+
+- No requerir conexión a Internet.
+- No requerir instalación manual de Python en el equipo destino.
+- Crear una carpeta de datos independiente del ejecutable.
+- No almacenar la base de datos dentro de una carpeta temporal.
+- Permitir actualizar la aplicación sin perder los datos.
+- Crear un instalador sencillo.
+- Incluir manual de instalación y usuario.
+- Incluir procedimiento de recuperación ante fallos.
+
+Realizar pruebas de instalación en un equipo Windows limpio.

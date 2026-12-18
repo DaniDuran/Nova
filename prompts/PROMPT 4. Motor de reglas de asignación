@@ -1,0 +1,78 @@
+Desarrolla el MOTOR DE REGLAS DE NEGOCIO PARA LA ASIGNACIÓN DE PARQUEADEROS.
+
+OBJETIVO:
+
+Crear un motor configurable que determine qué vehículos pueden ocupar qué parqueaderos y cuántos espacios puede recibir cada unidad residencial.
+
+REGLA GENERAL:
+
+Una unidad residencial solo puede recibir un cupo de parqueadero, independientemente de la cantidad de vehículos registrados.
+
+EXCEPCIONES:
+
+Se deben permitir excepciones configurables.
+
+Ejemplos:
+
+CASO 1:
+Una unidad residencial tiene un carro.
+Puede participar por un parqueadero para carro.
+
+CASO 2:
+Una unidad residencial tiene una moto.
+Puede participar por un parqueadero para moto.
+
+CASO 3:
+Una unidad residencial tiene una moto y una moto eléctrica.
+Puede recibir:
+- Un parqueadero convencional para moto.
+- Un espacio adicional específicamente habilitado para moto eléctrica.
+
+CASO 4:
+Una unidad residencial tiene un carro y una moto.
+Por regla general solo puede recibir uno de los dos espacios.
+
+CASO 5:
+Una unidad residencial tiene dos carros.
+Solo puede recibir un parqueadero.
+
+CASO 6:
+Una unidad residencial tiene una bicicleta.
+Solo puede recibir un espacio adicional si existe una regla que lo permita.
+
+REQUERIMIENTOS DEL MOTOR:
+
+1. Crear una tabla de reglas configurables.
+2. Permitir establecer límites de cupos por unidad residencial.
+3. Permitir definir combinaciones de vehículos autorizadas.
+4. Permitir establecer cupos adicionales por tipo de vehículo.
+5. Permitir definir excepciones especiales.
+6. Permitir activar y desactivar reglas.
+7. Permitir establecer prioridades de asignación.
+8. Permitir definir qué tipos de parqueadero son compatibles con cada vehículo.
+9. Evitar que una unidad reciba asignaciones incompatibles.
+10. Validar todas las reglas antes de ejecutar el sorteo.
+
+IMPORTANTE:
+
+No asumir que las excepciones son permanentes o universales.
+
+El administrador debe poder configurar y modificar las reglas sin alterar el código fuente.
+
+Implementar una función central:
+
+validar_asignacion(unidad_id, vehiculo_id, parqueadero_id)
+
+Esta función debe verificar:
+
+- Compatibilidad del vehículo con el espacio.
+- Tipo de uso permitido.
+- Disponibilidad.
+- Cantidad máxima de cupos.
+- Excepciones autorizadas.
+- Existencia de asignaciones incompatibles.
+- Vigencia de las reglas.
+
+La función debe devolver si la asignación es válida y, en caso negativo, explicar claramente el motivo.
+
+Crear pruebas unitarias para todos los escenarios descritos.

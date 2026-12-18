@@ -1,0 +1,64 @@
+Desarrolla el MÓDULO DE SORTEO AUTOMATIZADO DE PARQUEADEROS.
+
+OBJETIVO:
+
+Realizar sorteos aleatorios para asignar los parqueaderos disponibles a las unidades residenciales participantes, teniendo en cuenta los vehículos registrados y todas las reglas de asignación establecidas.
+
+FUNCIONALIDADES:
+
+1. Crear un nuevo proceso de sorteo.
+2. Seleccionar los tipos de parqueadero que participarán.
+3. Seleccionar las unidades residenciales participantes.
+4. Validar previamente los vehículos registrados.
+5. Identificar las unidades que tienen derecho a participar.
+6. Aplicar las reglas de compatibilidad.
+7. Ejecutar el sorteo aleatorio.
+8. Asignar los parqueaderos disponibles.
+9. Mostrar los resultados en pantalla.
+10. Generar un acta del sorteo.
+11. Exportar los resultados a Excel y PDF.
+12. Conservar el historial de sorteos.
+
+REGLAS OBLIGATORIAS:
+
+- Una unidad no puede recibir más cupos de los autorizados.
+- No asignar un parqueadero a dos unidades.
+- No asignar espacios incompatibles con los vehículos.
+- No incluir espacios inhabilitados.
+- Respetar las categorías de uso.
+- Aplicar las excepciones autorizadas.
+- No modificar sorteos cerrados.
+- Garantizar que una unidad no reciba una segunda asignación por participar con otro vehículo, salvo autorización de las reglas.
+
+MÉTODO DEL SORTEO:
+
+Implementar un algoritmo aleatorio reproducible mediante una semilla registrada.
+
+Guardar:
+
+- Identificador del sorteo.
+- Fecha y hora.
+- Usuario responsable.
+- Unidades participantes.
+- Vehículos participantes.
+- Parqueaderos disponibles.
+- Reglas aplicadas y su versión.
+- Semilla aleatoria.
+- Resultado de cada asignación.
+- Unidades no favorecidas.
+- Motivos de exclusión.
+- Unidades que quedaron sin asignación.
+
+El sorteo debe ejecutarse dentro de una transacción de base de datos para garantizar la integridad de los resultados.
+
+IMPORTANTE:
+
+El sistema debe realizar primero una simulación y validación de las asignaciones posibles.
+
+Si existen más unidades participantes que espacios disponibles, debe garantizar un proceso aleatorio justo.
+
+Si no existe una combinación válida para todos los participantes, debe informar las limitaciones y no generar asignaciones que incumplan las reglas.
+
+La ejecución debe ser auditable y no permitir cambios manuales ocultos después del cierre.
+
+Crear pruebas unitarias y escenarios de prueba con diferentes cantidades de apartamentos, vehículos y parqueaderos.

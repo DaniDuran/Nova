@@ -1,0 +1,41 @@
+Desarrolla un módulo de VISUALIZACIÓN GRÁFICA DEL INVENTARIO DE PARQUEADEROS.
+
+OBJETIVO:
+
+Representar gráficamente los espacios de parqueadero del conjunto residencial mediante un plano interactivo sencillo.
+
+REQUERIMIENTOS:
+
+1. Permitir crear diferentes zonas, sótanos y niveles.
+2. Permitir representar los parqueaderos en una cuadrícula o plano.
+3. Cada espacio debe tener un código identificador.
+4. Mostrar visualmente su estado.
+5. Mostrar el tipo de vehículo permitido.
+6. Mostrar el tipo de uso.
+7. Permitir consultar la información al seleccionar un espacio.
+
+CODIFICACIÓN VISUAL PROPUESTA:
+
+- Verde: disponible.
+- Rojo: asignado.
+- Amarillo: reservado.
+- Gris: inhabilitado.
+- Azul: parqueadero especial.
+
+La codificación debe ser configurable.
+
+FUNCIONALIDADES:
+
+- Crear y editar la distribución gráfica.
+- Ubicar espacios en diferentes posiciones.
+- Modificar dimensiones visuales.
+- Consultar la información del parqueadero.
+- Filtrar por tipo de vehículo.
+- Mostrar los resultados del sorteo sobre el plano.
+- Imprimir o exportar una vista del inventario.
+
+Utilizar Canvas de Tkinter para mantener bajo consumo de recursos.
+
+No utilizar motores gráficos pesados ni mapas externos.
+
+La información gráfica debe estar relacionada directamente con los registros de SQLite.
