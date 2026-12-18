@@ -16,7 +16,7 @@ La base de datos y las reglas se conservan en `%LOCALAPPDATA%\NOVA-app\data\nova
 3. En **Compatibilidades**, configure los cruces de la matriz. NOVA-app no asignará un vehículo si no hay un espacio compatible disponible.
 4. En **Configuración → Reglas del sorteo**, el administrador define el máximo por unidad, el reparto entre propietarios y arrendatarios, las prioridades y el intervalo entre asignaciones. El intervalo inicia en **4 segundos** y admite valores entre 1 y 60 segundos.
 5. En **Ciclos y sorteos**, cree una convocatoria con nombre y fechas.
-6. En **Participantes**, inscriba unidades en el ciclo y marque la prioridad por discapacidad. También puede importar `templates/participantes.csv`.
+6. En **Participantes**, inscriba unidades en el ciclo y marque la prioridad por discapacidad. Para cambiar entre propietario y arrendatario, seleccione una unidad y pulse **Editar participante** o haga doble clic en su fila. Para actualizar varias a la vez, seleccione las filas, elija el tipo y pulse **Aplicar tipo**. También puede importar `templates/participantes.csv`.
 7. En **Vehículos**, registre los vehículos de unidades activas inscritas. Las placas duplicadas se rechazan. También se puede importar `templates/vehiculos.csv`.
 8. En **Ciclos y sorteos**, cierre las inscripciones antes de simular.
 

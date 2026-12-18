@@ -53,11 +53,12 @@ class ParticipantsView(ttk.Frame):
         self._cycle_picker.pack(side="left")
         self._cycle_picker.bind("<<ComboboxSelected>>", lambda _event: self.refresh())
         ttk.Button(cycle_bar, text="Crear ciclo", command=self._create_cycle).pack(side="left", padx=(8, 0))
-        ttk.Label(cycle_bar, text="Tipo de residente", style="Subtitle.TLabel").pack(side="left", padx=(14, 6))
+        ttk.Label(cycle_bar, text="Tipo para selección", style="Subtitle.TLabel").pack(side="left", padx=(14, 6))
         ttk.Combobox(
             cycle_bar, textvariable=self._resident_type,
             values=("PROPIETARIO", "ARRENDATARIO"), state="readonly", width=16,
         ).pack(side="left")
+        ttk.Button(cycle_bar, text="Editar participante", command=self._edit_resident_type).pack(side="left", padx=(8, 0))
         ttk.Button(cycle_bar, text="Importar CSV", command=self._import_csv).pack(side="right")
 
         toolbar = ttk.Frame(self)
@@ -97,6 +98,7 @@ class ParticipantsView(ttk.Frame):
         self._table.configure(yscrollcommand=scrollbar.set)
         self._table.pack(side="left", fill="both", expand=True)
         scrollbar.pack(side="right", fill="y")
+        self._table.bind("<Double-1>", lambda _event: self._edit_resident_type())
         self._summary = ttk.Label(self, style="Subtitle.TLabel")
         self._summary.pack(anchor="w", pady=(9, 0))
 
@@ -218,6 +220,25 @@ class ParticipantsView(ttk.Frame):
             return
         self.refresh()
 
+    def _edit_resident_type(self) -> None:
+        cycle_id, ids = self._selected_ids()
+        if cycle_id is None or not ids:
+            return
+        if len(ids) != 1:
+            messagebox.showinfo(
+                "Editar participante",
+                "Para editar, seleccione una sola fila. Para cambiar varias, elija el tipo y pulse Aplicar tipo.",
+                parent=self,
+            )
+            return
+        values = self._table.item(str(ids[0]), "values")
+        current_type = str(values[3]).upper()
+        if current_type not in ("PROPIETARIO", "ARRENDATARIO"):
+            current_type = "PROPIETARIO"
+        ResidentTypeDialog(
+            self, cycle_id, ids[0], f"{values[0]} - {values[1]}", current_type, self.refresh,
+        )
+
     def _delete_selected(self) -> None:
         cycle_id, ids = self._selected_ids()
         if cycle_id is None or not ids:
@@ -277,6 +298,53 @@ class ParticipantsView(ttk.Frame):
             messagebox.showerror("No se pudo revisar el CSV", str(exc), parent=self)
             return
         ParticipantImportPreview(self, cycle_id, rows, self.refresh)
+
+
+class ResidentTypeDialog(tk.Toplevel):
+    """Edición explícita del tipo de residente de una unidad inscrita."""
+
+    def __init__(
+        self, master: tk.Misc, cycle_id: int, unit_id: int,
+        unit_label: str, current_type: str, on_save,
+    ) -> None:
+        super().__init__(master)
+        self._cycle_id = cycle_id
+        self._unit_id = unit_id
+        self._on_save = on_save
+        self.title("Editar participante")
+        self.resizable(False, False)
+        self.transient(master.winfo_toplevel())
+        self.grab_set()
+
+        body = ttk.Frame(self, padding=20)
+        body.pack(fill="both", expand=True)
+        ttk.Label(body, text="Editar tipo de residente", style="Section.TLabel").pack(anchor="w")
+        ttk.Label(body, text=f"Unidad: {unit_label}", style="Subtitle.TLabel").pack(anchor="w", pady=(8, 14))
+        self._resident_type = tk.StringVar(value=current_type)
+        ttk.Label(body, text="Participa como", style="Subtitle.TLabel").pack(anchor="w", pady=(0, 5))
+        ttk.Combobox(
+            body, textvariable=self._resident_type,
+            values=("PROPIETARIO", "ARRENDATARIO"), state="readonly", width=24,
+        ).pack(fill="x")
+        buttons = ttk.Frame(body)
+        buttons.pack(fill="x", pady=(18, 0))
+        ttk.Button(buttons, text="Cancelar", command=self.destroy).pack(side="right", padx=(8, 0))
+        ttk.Button(buttons, text="Guardar cambio", style="Accent.TButton", command=self._save).pack(side="right")
+
+    def _save(self) -> None:
+        try:
+            set_resident_type(self._cycle_id, [self._unit_id], self._resident_type.get())
+        except ValueError as exc:
+            messagebox.showerror("No se pudo actualizar", str(exc), parent=self)
+            return
+        callback = self._on_save
+        parent = self.master
+        self.destroy()
+        try:
+            if parent.winfo_exists():
+                parent.after_idle(lambda: callback() if parent.winfo_exists() else None)
+        except tk.TclError:
+            pass
 
 
 class ParticipantImportPreview(tk.Toplevel):

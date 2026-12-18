@@ -31,7 +31,7 @@ No se requieren paquetes de Python para ejecutar el código fuente. La base se c
 
 ## Instalador de Windows
 
-La versión 0.1.18 pausa el sorteo al cambiar de pantalla y lo reanuda en el mismo punto al regresar. Permite seleccionar varias filas o todas las filas visibles y eliminar unidades, parqueaderos, vehículos, participantes o ciclos; los registros ligados a sorteos e historial quedan protegidos. El instalador se genera en `installer-output/NOVA-app-Setup-0.1.18.exe`. Instala la aplicación por usuario, ofrece un acceso directo al escritorio y no requiere instalar Python. La aplicación guarda los datos fuera de la carpeta de instalación.
+La versión 0.1.19 permite editar el tipo de residente de un participante desde una ventana individual o cambiarlo en varias filas seleccionadas. La versión 0.1.18 pausa el sorteo al cambiar de pantalla y lo reanuda en el mismo punto; también permite borrado múltiple y protege los registros ligados al historial. El instalador se genera en `installer-output/NOVA-app-Setup-0.1.19.exe`. Instala la aplicación por usuario y conserva los datos fuera de la carpeta de instalación.
 
 Para generar de nuevo el ejecutable y el instalador desde el código fuente, instale PyInstaller y, opcionalmente, Inno Setup 6, y ejecute:
 
