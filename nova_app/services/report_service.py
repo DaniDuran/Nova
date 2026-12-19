@@ -5,6 +5,7 @@ from __future__ import annotations
 import csv
 from datetime import datetime
 import html
+import json
 from pathlib import Path
 import textwrap
 import zipfile
@@ -22,6 +23,7 @@ REPORTS = {
     "resultados": "Resultados por fase",
     "ganadores": "Listado de ganadores",
     "sin_asignacion": "Vehículos sin asignación",
+    "parqueaderos_disponibles": "Parqueaderos disponibles después del sorteo",
     "torre": "Asignaciones por torre",
     "general": "Reporte general del sorteo",
 }
@@ -76,6 +78,19 @@ def load_report(
                 "JOIN participaciones_ciclo pc ON pc.unidad_id=u.id "
                 "WHERE pc.ciclo_id=? AND pc.participa=1 ORDER BY u.torre,u.apartamento,v.placa", (cycle_id,)
             ).fetchall()
+        elif report_type == "parqueaderos_disponibles":
+            _require_cycle(cycle_id)
+            draw = connection.execute(
+                "SELECT id, instantanea_entradas FROM sorteos "
+                "WHERE ciclo_id=? AND estado<>'INVALIDADO' "
+                "ORDER BY numero_simulacion DESC LIMIT 1", (cycle_id,)
+            ).fetchone()
+            if draw is None:
+                rows = []
+            else:
+                snapshot = json.loads(draw["instantanea_entradas"])
+                parking_ids = [int(item["id"]) for item in snapshot.get("parking", [])]
+                rows = _available_parking_rows(connection, draw["id"], parking_ids)
         elif report_type in ("resultados", "ganadores", "sin_asignacion", "torre"):
             _require_cycle(cycle_id)
             draw = connection.execute(
@@ -188,6 +203,22 @@ def _general_report_rows(connection, cycle_id: int) -> list[dict]:
     return rows
 
 
+def _available_parking_rows(connection, draw_id: int, parking_ids: list[int]) -> list:
+    if not parking_ids:
+        return []
+    placeholders = ",".join("?" for _ in parking_ids)
+    return connection.execute(
+        "SELECT p.codigo AS 'Código', t.nombre AS 'Tipo de parqueadero', p.nivel AS 'Nivel', "
+        "p.zona AS 'Zona', p.ubicacion AS 'Ubicación' "
+        "FROM parqueaderos p JOIN tipos_parqueaderos t ON t.id=p.tipo_parqueadero_id "
+        f"WHERE p.id IN ({placeholders}) AND NOT EXISTS ("
+        "SELECT 1 FROM resultados_simulacion r "
+        "WHERE r.sorteo_id=? AND r.parqueadero_id=p.id AND r.estado='ASIGNADO') "
+        "ORDER BY p.codigo",
+        (*parking_ids, draw_id),
+    ).fetchall()
+
+
 def _require_cycle(cycle_id: int | None) -> None:
     if cycle_id is None:
         raise ValueError("Seleccione un ciclo para este reporte.")
@@ -203,6 +234,7 @@ def _empty_columns(report_type: str) -> list[str]:
         "resultados": ["Fase número", "Fase", "Torre", "Apartamento", "Tipo de residente", "Placa", "Vehículo", "Parqueadero", "Resultado", "Prioridad", "Motivo"],
         "ganadores": ["Fase número", "Fase", "Torre", "Apartamento", "Tipo de residente", "Placa", "Vehículo", "Parqueadero", "Resultado", "Prioridad", "Motivo"],
         "sin_asignacion": ["Fase número", "Fase", "Torre", "Apartamento", "Tipo de residente", "Placa", "Vehículo", "Parqueadero", "Resultado", "Prioridad", "Motivo"],
+        "parqueaderos_disponibles": ["Código", "Tipo de parqueadero", "Nivel", "Zona", "Ubicación"],
         "torre": ["Torre", "Asignaciones", "Unidades beneficiadas"],
         "general": ["Indicador", "Valor"],
     }
