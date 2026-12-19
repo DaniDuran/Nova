@@ -44,6 +44,7 @@ def load_draw_settings(database_path: str | Path | None = None) -> dict:
         "owner_percentage": values.get("porcentaje_propietarios", "70"),
         "renter_percentage": values.get("porcentaje_arrendatarios", "30"),
         "interval_seconds": values.get("intervalo_entre_sorteos_segundos", "4"),
+        "recent_winners_limit": _recent_winners_limit(values.get("ganadores_recientes_limite", "10")),
         "priority_parking_codes": priority_parking,
         "priority_vehicle_codes": priority_vehicles,
         "priority_rule": values.get("regla_prioridad", "PREFERIR_PRIORITARIOS"),
@@ -54,6 +55,38 @@ def load_draw_settings(database_path: str | Path | None = None) -> dict:
         "vehicle_types": vehicle_types,
         "parking_types": parking_types,
     }
+
+
+def load_recent_winners_limit(database_path: str | Path | None = None) -> int:
+    with open_database(database_path) as connection:
+        row = connection.execute(
+            "SELECT valor FROM configuracion_sorteo WHERE clave='ganadores_recientes_limite'"
+        ).fetchone()
+    return _recent_winners_limit(row[0] if row else "10")
+
+
+def save_recent_winners_limit(
+    raw_limit: str | int, actor: str, database_path: str | Path | None = None,
+) -> int:
+    limit = _recent_winners_limit(raw_limit, strict=True)
+    with open_database(database_path) as connection:
+        current = connection.execute(
+            "SELECT valor FROM configuracion_sorteo WHERE clave='ganadores_recientes_limite'"
+        ).fetchone()
+        connection.execute(
+            "INSERT INTO configuracion_sorteo (clave, valor) VALUES ('ganadores_recientes_limite', ?) "
+            "ON CONFLICT(clave) DO UPDATE SET valor=excluded.valor, "
+            "actualizada_en=strftime('%Y-%m-%dT%H:%M:%fZ', 'now')",
+            (str(limit),),
+        )
+        record_audit(
+            connection, action="ACTUALIZAR_LIMITE_GANADORES_RECIENTES", entity="CONFIGURACION",
+            actor=actor,
+            before={"ganadores_recientes_limite": current[0] if current else "10"},
+            after={"ganadores_recientes_limite": str(limit)},
+            detail="Se actualizó la cantidad de ganadores recientes mostrados en la pantalla del sorteo.",
+        )
+    return limit
 
 
 def save_draw_settings(
@@ -158,4 +191,18 @@ def _interval_seconds(raw_value: str) -> int:
         raise ValueError("El intervalo entre asignaciones debe ser un número entero entre 1 y 60 segundos.") from exc
     if not 1 <= value <= 60:
         raise ValueError("El intervalo entre asignaciones debe estar entre 1 y 60 segundos.")
+    return value
+
+
+def _recent_winners_limit(raw_value: str | int, strict: bool = False) -> int:
+    try:
+        value = int(str(raw_value).strip())
+    except (TypeError, ValueError) as exc:
+        if strict:
+            raise ValueError("La cantidad de ganadores recientes debe ser un número entre 1 y 100.") from exc
+        return 10
+    if not 1 <= value <= 100:
+        if strict:
+            raise ValueError("La cantidad de ganadores recientes debe estar entre 1 y 100.")
+        return 10
     return value

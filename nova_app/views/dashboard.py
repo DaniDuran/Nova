@@ -40,6 +40,7 @@ class NovaApplication(tk.Tk):
         self.minsize(980, 640)
         self.configure(background=COLORS["canvas"])
         self._configure_styles()
+        self._sidebar_visible = True
         self._active_key: str | None = None
         self._buttons: dict[str, tk.Button] = {}
         self._account_label = tk.StringVar(value="Sesión no iniciada")
@@ -174,7 +175,28 @@ class NovaApplication(tk.Tk):
 
         self._main_area = ttk.Frame(shell, padding=(30, 23))
         self._main_area.pack(side="left", fill="both", expand=True)
+        self._main_toolbar = ttk.Frame(self._main_area)
+        self._main_toolbar.pack(fill="x", pady=(0, 8))
+        self._sidebar_toggle = ttk.Button(
+            self._main_toolbar, text="☰ Ocultar menú", command=self._toggle_sidebar,
+        )
+        self._sidebar_toggle.pack(side="left")
         self._notice = ttk.Label(self._main_area, style="ErrorNotice.TLabel", wraplength=1000, justify="left")
+
+    def _toggle_sidebar(self) -> None:
+        if self._sidebar_visible:
+            self._sidebar.pack_forget()
+            self._main_area.configure(padding=(12, 12))
+            self._sidebar_toggle.configure(text="☰ Mostrar menú")
+            self._sidebar_visible = False
+            self._ui_logger.info("Menú lateral ocultado.")
+            return
+
+        self._sidebar.pack(side="left", fill="y", before=self._main_area)
+        self._main_area.configure(padding=(30, 23))
+        self._sidebar_toggle.configure(text="☰ Ocultar menú")
+        self._sidebar_visible = True
+        self._ui_logger.info("Menú lateral mostrado.")
 
     def _update_navigation_scrollregion(self, _event=None) -> None:
         self._navigation_canvas.configure(scrollregion=self._navigation_canvas.bbox("all"))

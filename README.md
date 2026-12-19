@@ -31,7 +31,7 @@ No se requieren paquetes de Python para ejecutar el código fuente. La base se c
 
 ## Instalador de Windows
 
-La versión 0.1.19 permite editar el tipo de residente de un participante desde una ventana individual o cambiarlo en varias filas seleccionadas. La versión 0.1.18 pausa el sorteo al cambiar de pantalla y lo reanuda en el mismo punto; también permite borrado múltiple y protege los registros ligados al historial. El instalador se genera en `installer-output/NOVA-app-Setup-0.1.19.exe`. Instala la aplicación por usuario y conserva los datos fuera de la carpeta de instalación.
+La versión 0.1.20 agrega el ocultamiento del menú lateral, una tabla configurable de ganadores recientes y una presentación del sorteo con balotas y bienvenida independiente para propietarios y arrendatarios. La versión 0.1.19 permite editar el tipo de residente de un participante desde una ventana individual o cambiarlo en varias filas seleccionadas. La versión 0.1.18 pausa el sorteo al cambiar de pantalla y lo reanuda en el mismo punto; también permite borrado múltiple y protege los registros ligados al historial. El instalador se genera en `installer-output/NOVA-app-Setup-0.1.20.exe`. Instala la aplicación por usuario y conserva los datos fuera de la carpeta de instalación.
 
 Para generar de nuevo el ejecutable y el instalador desde el código fuente, instale PyInstaller y, opcionalmente, Inno Setup 6, y ejecute:
 

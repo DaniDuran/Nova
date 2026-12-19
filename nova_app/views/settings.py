@@ -9,7 +9,11 @@ import sqlite3
 from nova_app.config.settings import COLORS
 from nova_app.database.connection import get_database_path
 from nova_app.services.backup_service import create_manual_backup, list_backups, restore_backup
-from nova_app.services.settings_service import load_draw_settings, save_draw_settings
+from nova_app.services.settings_service import (
+    load_draw_settings,
+    save_draw_settings,
+    save_recent_winners_limit,
+)
 from nova_app.services.user_service import create_user, list_users, set_user_active, set_user_password
 from nova_app.services.maintenance_service import clear_system_data
 
@@ -23,6 +27,7 @@ class SettingsView(ttk.Frame):
         self._owner_percentage = tk.StringVar(value="70")
         self._renter_percentage = tk.StringVar(value="30")
         self._interval_seconds = tk.StringVar(value="4")
+        self._recent_winners_limit = tk.StringVar(value="10")
         self._build()
         self.refresh()
 
@@ -158,6 +163,18 @@ class SettingsView(ttk.Frame):
         self._priority_count = ttk.Label(card, text=f"El inventario tiene {settings['reserved_count']} espacios de tipos prioritarios.", style="Subtitle.TLabel")
         self._priority_count.pack(anchor="w", pady=(7, 0))
 
+        recent_row = ttk.Frame(card, style="Card.TFrame")
+        recent_row.pack(fill="x", pady=(12, 0))
+        self._recent_winners_limit.set(str(settings["recent_winners_limit"]))
+        ttk.Label(recent_row, text="Ganadores recientes a mostrar", style="Subtitle.TLabel").pack(side="left")
+        ttk.Spinbox(
+            recent_row, from_=1, to=100, textvariable=self._recent_winners_limit, width=6,
+        ).pack(side="left", padx=(8, 5))
+        ttk.Label(recent_row, text="filas · placa y parqueadero", style="Subtitle.TLabel").pack(side="left")
+        ttk.Button(
+            recent_row, text="Guardar cantidad", command=self._save_recent_limit,
+        ).pack(side="right")
+
     def _build_users(self, parent: ttk.Frame) -> None:
         card = ttk.Frame(parent, style="Card.TFrame", padding=14)
         card.pack(fill="both", expand=True, anchor="n")
@@ -213,6 +230,22 @@ class SettingsView(ttk.Frame):
         settings = load_draw_settings()
         self._priority_count.configure(text=f"El inventario tiene {settings['reserved_count']} espacios de tipos prioritarios.")
         messagebox.showinfo("Configuración guardada", "Las reglas se aplicarán a los siguientes sorteos.", parent=self)
+
+    def _save_recent_limit(self) -> None:
+        if not self.is_admin:
+            return
+        try:
+            saved_limit = save_recent_winners_limit(
+                self._recent_winners_limit.get(), self._user["nombre_usuario"],
+            )
+        except ValueError as exc:
+            messagebox.showerror("Cantidad no válida", str(exc), parent=self)
+            return
+        self._recent_winners_limit.set(str(saved_limit))
+        messagebox.showinfo(
+            "Cantidad guardada", f"Se mostrarán hasta {saved_limit} ganadores recientes en la pantalla del sorteo.",
+            parent=self,
+        )
 
     def _create_backup(self) -> None:
         destination = filedialog.asksaveasfilename(

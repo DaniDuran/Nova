@@ -168,6 +168,7 @@ def seed_default_catalogs(connection: sqlite3.Connection) -> None:
         ("porcentaje_propietarios", "70"),
         ("porcentaje_arrendatarios", "30"),
         ("intervalo_entre_sorteos_segundos", "4"),
+        ("ganadores_recientes_limite", "10"),
     )
     connection.executemany(
         "INSERT OR IGNORE INTO configuracion_sorteo (clave, valor) VALUES (?, ?)", defaults
