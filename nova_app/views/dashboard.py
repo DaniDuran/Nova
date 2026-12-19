@@ -16,6 +16,7 @@ from nova_app.services.license_service import (
     LICENSE_BLOCK_MESSAGE,
     is_license_suspended,
 )
+from nova_app.services.logging_service import get_app_logger, install_exception_logging
 from nova_app.services.user_service import user_count
 from nova_app.views.compatibility import CompatibilityView
 from nova_app.views.cycles import CyclesView
@@ -47,6 +48,7 @@ class NovaApplication(tk.Tk):
         self._page_instances: dict[str, ttk.Frame] = {}
         self._notice_after_id: str | None = None
         self._ui_logger = self._configure_error_logging()
+        self._ui_logger.info("Se inició la interfaz principal.")
         self._stats: dict[str, tk.StringVar] = {}
         self._build_shell()
         self._show_page("dashboard")
@@ -195,6 +197,7 @@ class NovaApplication(tk.Tk):
     def _show_page(self, key: str) -> None:
         if key == self._active_key:
             return
+        self._ui_logger.info("Navegación solicitada a la pantalla %s.", key)
 
         labels = {page_key: label for label, _icon, page_key in NAVIGATION}
         factories = {
@@ -279,29 +282,16 @@ class NovaApplication(tk.Tk):
         if not callable(refresh):
             return
         try:
+            self._ui_logger.info("Actualización de pantalla iniciada: %s.", key)
             refresh()
+            self._ui_logger.info("Actualización de pantalla completada: %s.", key)
         except Exception as exc:
             self._ui_logger.exception("No se pudo actualizar la pantalla %s.", key)
             label = next((label for label, _icon, page_key in NAVIGATION if page_key == key), key)
             self._show_notice(f"No se pudo actualizar {label}. La información anterior sigue disponible. Detalle: {self._short_error(exc)}")
 
     def _configure_error_logging(self) -> logging.Logger:
-        logger = logging.getLogger("nova_app.interface")
-        logger.setLevel(logging.ERROR)
-        logger.propagate = False
-        if not logger.handlers:
-            try:
-                log_directory = get_database_path().parent / "logs"
-                log_directory.mkdir(parents=True, exist_ok=True)
-                handler = logging.FileHandler(log_directory / "interface-errors.log", encoding="utf-8")
-                handler.setFormatter(logging.Formatter(
-                    "%(asctime)s %(levelname)s %(message)s",
-                    datefmt="%Y-%m-%d %H:%M:%S",
-                ))
-                logger.addHandler(handler)
-            except OSError:
-                logger.addHandler(logging.NullHandler())
-        return logger
+        return get_app_logger("interface")
 
     def report_callback_exception(self, exc, value, tb) -> None:
         self._ui_logger.error(
@@ -452,13 +442,18 @@ class NovaApplication(tk.Tk):
 
 
 def launch() -> None:
+    install_exception_logging()
+    startup_logger = get_app_logger("startup")
+    startup_logger.info("Inicio del proceso de apertura de NOVA-app.")
     if is_license_suspended():
+        startup_logger.warning("Inicio detenido porque la licencia está suspendida.")
         root = tk.Tk()
         root.withdraw()
         messagebox.showerror("Licencia suspendida", LICENSE_BLOCK_MESSAGE, parent=root)
         root.destroy()
         return
 
+    startup_logger.info("Inicialización de la base de datos.")
     initialize_database()
     app = NovaApplication()
     app.withdraw()
@@ -470,3 +465,4 @@ def launch() -> None:
     app.apply_user(login.user)
     app.deiconify()
     app.mainloop()
+    startup_logger.info("La ventana principal se cerró correctamente.")

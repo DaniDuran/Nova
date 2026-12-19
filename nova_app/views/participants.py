@@ -35,7 +35,7 @@ class ParticipantsView(ttk.Frame):
         self._render_after_id: str | None = None
         self._render_generation = 0
         self._build()
-        self._refresh_cycles()
+        self.refresh()
 
     def _build(self) -> None:
         header = ttk.Frame(self)
@@ -113,10 +113,10 @@ class ParticipantsView(ttk.Frame):
             self._cycle_label.set(next((label for label, item_id in self._cycles.items() if item_id == preferred_id), ""))
         elif self._cycle_label.get() not in self._cycles:
             self._cycle_label.set(next(iter(self._cycles), ""))
-        self.refresh()
 
-    def refresh(self) -> None:
+    def refresh(self, preferred_cycle_id: int | None = None) -> None:
         self._cancel_pending_render()
+        self._refresh_cycles(preferred_id=preferred_cycle_id)
         cycle_id = self._cycles.get(self._cycle_label.get())
         if cycle_id is None:
             self._table.delete(*self._table.get_children())
@@ -279,7 +279,7 @@ class ParticipantsView(ttk.Frame):
             self._search_after_id = None
         self._search.set("")
         self._filter.set("Todos")
-        self._refresh_cycles(preferred_id=cycle_id)
+        self.refresh(preferred_cycle_id=cycle_id)
 
     def _import_csv(self) -> None:
         cycle_id = self._cycles.get(self._cycle_label.get())

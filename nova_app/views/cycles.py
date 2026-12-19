@@ -16,7 +16,11 @@ from nova_app.services.cycle_service import (
     list_cycles,
     reopen_cycle_registrations,
 )
+from nova_app.services.logging_service import get_app_logger, get_log_file_path
 from nova_app.views.bulk_delete import select_all_visible
+
+
+_logger = get_app_logger("cycles.ui")
 
 
 class CyclesView(ttk.Frame):
@@ -59,6 +63,7 @@ class CyclesView(ttk.Frame):
 
     def refresh(self) -> None:
         rows = list_cycles()
+        _logger.info("Listado de ciclos actualizado; cantidad=%s.", len(rows))
         for item in self._table.get_children():
             self._table.delete(item)
         for row in rows:
@@ -69,6 +74,7 @@ class CyclesView(ttk.Frame):
         self._summary.configure(text=f"{len(rows)} ciclo(s) registrado(s)")
 
     def _create(self) -> None:
+        _logger.info("Se abrió el formulario para crear un ciclo desde la pantalla de ciclos.")
         CycleDialog(self, on_save=lambda _cycle_id: self.refresh())
 
     def _selected_cycle(self) -> tuple[int, str] | None:
@@ -259,7 +265,8 @@ class CycleDialog(tk.Toplevel):
         self.resizable(False, False)
         self.transient(master.winfo_toplevel())
         self.grab_set()
-        self._name = tk.StringVar(value=f"Ciclo {date.today().year}")
+        self.protocol("WM_DELETE_WINDOW", self._close_dialog)
+        self._cycle_name = tk.StringVar(value=f"Ciclo {date.today().year}")
         self._start = tk.StringVar(value=date.today().isoformat())
         self._close = tk.StringVar()
         self._observations = tk.StringVar()
@@ -267,7 +274,7 @@ class CycleDialog(tk.Toplevel):
         body.pack(fill="both", expand=True)
         ttk.Label(body, text="Nueva convocatoria", style="Section.TLabel").grid(row=0, column=0, columnspan=2, sticky="w", pady=(0, 13))
         for row, label, variable in (
-            (1, "Nombre", self._name), (2, "Fecha de inicio (AAAA-MM-DD)", self._start),
+            (1, "Nombre", self._cycle_name), (2, "Fecha de inicio (AAAA-MM-DD)", self._start),
             (3, "Cierre de inscripciones (opcional)", self._close), (4, "Observaciones", self._observations),
         ):
             ttk.Label(body, text=label, style="Subtitle.TLabel").grid(row=row, column=0, sticky="w", pady=7, padx=(0, 16))
@@ -278,26 +285,68 @@ class CycleDialog(tk.Toplevel):
         ).grid(row=5, column=0, columnspan=2, sticky="w", pady=(5, 10))
         buttons = ttk.Frame(body)
         buttons.grid(row=6, column=0, columnspan=2, sticky="e")
-        ttk.Button(buttons, text="Cancelar", command=self.destroy).pack(side="right", padx=(8, 0))
+        ttk.Button(buttons, text="Cancelar", command=self._close_dialog).pack(side="right", padx=(8, 0))
         ttk.Button(buttons, text="Crear ciclo", style="Accent.TButton", command=self._save).pack(side="right")
         body.columnconfigure(1, weight=1)
         self._center(master)
 
     def _save(self) -> None:
+        cycle_name = self._cycle_name.get().strip()
+        _logger.info(
+            "Inicio de creación de ciclo desde la interfaz; nombre=%r, inicio=%r, cierre_inscripcion=%r.",
+            cycle_name, self._start.get().strip(), self._close.get().strip(),
+        )
         try:
-            cycle_id = create_cycle(self._name.get(), self._start.get(), self._close.get(), self._observations.get())
-        except ValueError as exc:
-            messagebox.showerror("Revise los datos", str(exc), parent=self)
+            cycle_id = create_cycle(cycle_name, self._start.get(), self._close.get(), self._observations.get())
+        except Exception as exc:
+            self._release_grab()
+            _logger.exception("Error al crear el ciclo desde la interfaz; nombre=%r.", cycle_name)
+            messagebox.showerror(
+                "No se pudo crear el ciclo",
+                f"{exc}\n\nRegistro detallado: {get_log_file_path()}",
+                parent=self,
+            )
             return
+        _logger.info("Creación de ciclo completada desde la interfaz; ciclo_id=%s, nombre=%r.", cycle_id, cycle_name)
         callback = self._on_save
         parent = self.master
-        self.destroy()
+        self._close_dialog()
         if callback:
             try:
                 if parent.winfo_exists():
-                    parent.after_idle(lambda: callback(cycle_id) if parent.winfo_exists() else None)
+                    parent.after_idle(lambda: self._run_save_callback(parent, callback, cycle_id))
             except tk.TclError:
                 pass
+
+    @staticmethod
+    def _run_save_callback(parent: tk.Misc, callback, cycle_id: int) -> None:
+        if not parent.winfo_exists():
+            return
+        try:
+            _logger.info("Inicio de actualización de pantalla después de crear ciclo; ciclo_id=%s.", cycle_id)
+            callback(cycle_id)
+            _logger.info("Actualización de pantalla completada después de crear ciclo; ciclo_id=%s.", cycle_id)
+        except Exception as exc:
+            _logger.exception(
+                "El ciclo se creó, pero falló la actualización de pantalla; ciclo_id=%s.", cycle_id,
+            )
+            messagebox.showerror(
+                "Ciclo creado; error al actualizar",
+                f"El ciclo se creó correctamente, pero no se pudo actualizar la pantalla.\n\n"
+                f"Detalle: {exc}\n\nRegistro detallado: {get_log_file_path()}",
+                parent=parent.winfo_toplevel(),
+            )
+
+    def _close_dialog(self) -> None:
+        self._release_grab()
+        self.destroy()
+
+    def _release_grab(self) -> None:
+        try:
+            if self.grab_current() == self:
+                self.grab_release()
+        except tk.TclError:
+            pass
 
     def _center(self, master: tk.Misc) -> None:
         self.update_idletasks()

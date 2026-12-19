@@ -3,10 +3,32 @@
 from __future__ import annotations
 
 from datetime import date
+from functools import wraps
 from pathlib import Path
 
 from nova_app.database.connection import open_database
 from nova_app.services.audit_service import record_audit
+from nova_app.services.logging_service import get_app_logger
+
+
+_logger = get_app_logger("cycles")
+
+
+def _log_cycle_process(function):
+    @wraps(function)
+    def wrapped(*args, **kwargs):
+        reference = args[0] if args else kwargs.get("cycle_id")
+        _logger.info("Inicio del proceso %s; referencia=%r", function.__name__, reference)
+        try:
+            result = function(*args, **kwargs)
+        except Exception:
+            _logger.exception("Falló el proceso %s; referencia=%r", function.__name__, reference)
+            raise
+        result_reference = result if function.__name__ == "create_cycle" else reference
+        _logger.info("Finalizó el proceso %s; referencia=%r", function.__name__, result_reference)
+        return result
+
+    return wrapped
 
 
 def list_cycles(database_path: str | Path | None = None) -> list[dict]:
@@ -18,6 +40,7 @@ def list_cycles(database_path: str | Path | None = None) -> list[dict]:
     return [dict(row) for row in rows]
 
 
+@_log_cycle_process
 def create_cycle(
     name: str, start_date: str = "", registration_close: str = "",
     observations: str = "", database_path: str | Path | None = None,
@@ -51,6 +74,7 @@ def create_cycle(
         return cycle_id
 
 
+@_log_cycle_process
 def close_cycle_registrations(cycle_id: int, database_path: str | Path | None = None) -> None:
     with open_database(database_path) as connection:
         cursor = connection.execute(
@@ -65,6 +89,7 @@ def close_cycle_registrations(cycle_id: int, database_path: str | Path | None = 
         )
 
 
+@_log_cycle_process
 def reopen_cycle_registrations(cycle_id: int, database_path: str | Path | None = None) -> None:
     """Reabre las inscripciones si aún no existe una simulación inmutable."""
     with open_database(database_path) as connection:
@@ -91,6 +116,7 @@ def reopen_cycle_registrations(cycle_id: int, database_path: str | Path | None =
         )
 
 
+@_log_cycle_process
 def close_completed_cycle(cycle_id: int, database_path: str | Path | None = None) -> None:
     with open_database(database_path) as connection:
         cursor = connection.execute(
@@ -105,6 +131,7 @@ def close_completed_cycle(cycle_id: int, database_path: str | Path | None = None
         )
 
 
+@_log_cycle_process
 def delete_cycle(cycle_id: int, database_path: str | Path | None = None) -> dict:
     """Elimina un ciclo y sus resultados, revisiones y asignaciones asociadas."""
     with open_database(database_path) as connection:
