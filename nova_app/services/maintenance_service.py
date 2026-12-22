@@ -2,37 +2,31 @@
 
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 
 from nova_app.database.connection import get_database_path, open_database, seed_default_catalogs
+from nova_app.services.logging_service import LOG_FILENAME
 
 
 def clear_system_data(database_path: str | Path | None = None) -> dict:
-    """Elimina los datos operativos y conserva unidades y parqueaderos."""
+    """Elimina los datos del sistema y conserva las cuentas de usuario."""
     source_path = Path(database_path) if database_path else get_database_path()
     local_backup_directory = (source_path.parent / "backups").resolve()
     local_backup_paths: list[Path] = []
 
     with open_database(source_path) as connection:
         connection.execute("BEGIN IMMEDIATE")
-        preserved_units = connection.execute(
-            "SELECT COUNT(*) FROM unidades_residenciales"
-        ).fetchone()[0]
-        preserved_parking = connection.execute(
-            "SELECT COUNT(*) FROM parqueaderos"
-        ).fetchone()[0]
-        assigned_parking = connection.execute(
-            "SELECT COUNT(*) FROM parqueaderos WHERE estado='ASIGNADO'"
-        ).fetchone()[0]
         counts = {
+            "units": connection.execute("SELECT COUNT(*) FROM unidades_residenciales").fetchone()[0],
+            "parking": connection.execute("SELECT COUNT(*) FROM parqueaderos").fetchone()[0],
             "vehicles": connection.execute("SELECT COUNT(*) FROM vehiculos").fetchone()[0],
             "cycles": connection.execute("SELECT COUNT(*) FROM ciclos_sorteo").fetchone()[0],
             "draws": connection.execute("SELECT COUNT(*) FROM sorteos").fetchone()[0],
             "users": connection.execute("SELECT COUNT(*) FROM usuarios").fetchone()[0],
             "audit_events": connection.execute("SELECT COUNT(*) FROM auditoria").fetchone()[0],
         }
-        backup_rows = connection.execute("SELECT ruta FROM respaldos").fetchall()
-        for row in backup_rows:
+        for row in connection.execute("SELECT ruta FROM respaldos"):
             backup_path = Path(row["ruta"]).resolve()
             if backup_path.parent == local_backup_directory:
                 local_backup_paths.append(backup_path)
@@ -60,22 +54,14 @@ def clear_system_data(database_path: str | Path | None = None) -> dict:
             "configuracion_periodos",
             "reglas_asignacion",
             "configuracion_sorteo",
-            "usuarios",
+            "parqueaderos",
+            "unidades_residenciales",
+            "tipos_vehiculos",
+            "tipos_parqueaderos",
         ):
             connection.execute(f"DELETE FROM {table}")
 
-        connection.execute("DELETE FROM tipos_vehiculos")
-        connection.execute(
-            "DELETE FROM tipos_parqueaderos WHERE id NOT IN "
-            "(SELECT tipo_parqueadero_id FROM parqueaderos)"
-        )
         seed_default_catalogs(connection)
-
-        connection.execute(
-            "UPDATE parqueaderos SET estado='DISPONIBLE', "
-            "actualizado_en=strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE estado='ASIGNADO'"
-        )
-
         connection.execute(
             "CREATE TRIGGER trg_asignaciones_no_delete BEFORE DELETE ON asignaciones "
             "BEGIN SELECT RAISE(ABORT, 'Las asignaciones históricas no se eliminan.'); END"
@@ -103,15 +89,34 @@ def clear_system_data(database_path: str | Path | None = None) -> dict:
         except OSError:
             backup_cleanup_failures.append(str(backup_path))
 
+    local_log_path = (source_path.parent / "logs" / LOG_FILENAME).resolve()
+    root_logger = logging.getLogger("nova_app")
+    for handler in tuple(root_logger.handlers):
+        if Path(getattr(handler, "baseFilename", "")).resolve() == local_log_path:
+            root_logger.removeHandler(handler)
+            handler.flush()
+            handler.close()
+
+    deleted_local_logs = 0
+    log_cleanup_failures: list[str] = []
+    for log_path in (local_log_path, *(Path(f"{local_log_path}.{index}") for index in range(1, 4))):
+        try:
+            existed = log_path.exists()
+            log_path.unlink(missing_ok=True)
+            deleted_local_logs += int(existed)
+        except OSError:
+            log_cleanup_failures.append(str(log_path))
+
     return {
-        "preserved_units": int(preserved_units),
-        "preserved_parking": int(preserved_parking),
-        "released_parking": int(assigned_parking),
+        "preserved_users": int(counts["users"]),
+        "deleted_units": int(counts["units"]),
+        "deleted_parking": int(counts["parking"]),
         "deleted_vehicles": int(counts["vehicles"]),
         "deleted_cycles": int(counts["cycles"]),
         "deleted_draws": int(counts["draws"]),
-        "deleted_users": int(counts["users"]),
         "deleted_audit_events": int(counts["audit_events"]),
         "deleted_local_backups": deleted_local_backups,
         "backup_cleanup_failures": backup_cleanup_failures,
+        "deleted_local_logs": deleted_local_logs,
+        "log_cleanup_failures": log_cleanup_failures,
     }

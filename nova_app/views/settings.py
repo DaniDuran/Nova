@@ -92,9 +92,8 @@ class SettingsView(ttk.Frame):
             ttk.Label(
                 maintenance,
                 text=(
-                    "Elimina cuentas, vehículos, ciclos, sorteos, compatibilidades, reglas personalizadas y auditoría. "
-                    "Conserva unidades y parqueaderos; los parqueaderos asignados vuelven a estar disponibles. "
-                    "La aplicación se cerrará y deberá crear nuevamente la cuenta administradora."
+                    "Elimina unidades, parqueaderos, vehículos, ciclos, sorteos, compatibilidades, auditoría, registros locales y copias internas. "
+                    "Conserva las cuentas de usuario y restablece la configuración a sus valores predeterminados."
                 ),
                 style="Body.TLabel", wraplength=850, justify="left",
             ).pack(anchor="w", pady=(6, 10))
@@ -292,9 +291,9 @@ class SettingsView(ttk.Frame):
             return
         if not messagebox.askyesno(
             "Limpiar sistema",
-            "Se eliminarán permanentemente las cuentas de usuario, vehículos, ciclos, inscripciones, sorteos, "
-            "compatibilidades, configuraciones personalizadas, auditoría y copias internas. "
-            "Se conservarán las unidades residenciales y los parqueaderos. "
+            "Se eliminarán permanentemente las unidades residenciales, parqueaderos, vehículos, ciclos, inscripciones, "
+            "sorteos, compatibilidades, configuraciones personalizadas, auditoría, registros locales y copias internas. "
+            "Se conservarán todas las cuentas de usuario y se restaurarán los valores predeterminados de configuración. "
             "Los respaldos exportados manualmente fuera de la carpeta de NOVA-app no se borrarán. "
             "Esta operación no se puede deshacer. ¿Desea continuar?",
             icon="warning", parent=self,
@@ -318,15 +317,17 @@ class SettingsView(ttk.Frame):
 
         message = (
             "Sistema limpio.\n\n"
-            f"Unidades conservadas: {summary['preserved_units']}\n"
-            f"Parqueaderos conservados: {summary['preserved_parking']}\n"
-            f"Parqueaderos liberados: {summary['released_parking']}\n\n"
-            "Al volver a iniciar NOVA-app, cree una nueva cuenta administradora. "
-            "Las compatibilidades deberán configurarse de nuevo."
+            f"Cuentas de usuario conservadas: {summary['preserved_users']}\n"
+            f"Unidades eliminadas: {summary['deleted_units']}\n"
+            f"Parqueaderos eliminados: {summary['deleted_parking']}\n"
+            f"Vehículos eliminados: {summary['deleted_vehicles']}\n"
+            f"Ciclos eliminados: {summary['deleted_cycles']}\n"
+            f"Sorteos eliminados: {summary['deleted_draws']}\n\n"
+            "La configuración y los catálogos quedaron restablecidos. Inicie sesión con una cuenta conservada."
         )
-        if summary["backup_cleanup_failures"]:
+        if summary["backup_cleanup_failures"] or summary["log_cleanup_failures"]:
             message += (
-                "\n\nNo se pudieron eliminar algunos respaldos internos; revise la carpeta de datos de NOVA-app."
+                "\n\nNo se pudieron eliminar algunos registros o respaldos internos; revise la carpeta de datos de NOVA-app."
             )
         messagebox.showinfo("Sistema limpio", message, parent=self)
         self.winfo_toplevel().destroy()

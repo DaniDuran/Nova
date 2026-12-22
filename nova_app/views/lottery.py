@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+from pathlib import Path
 import tkinter as tk
 from tkinter import messagebox, simpledialog, ttk
 
@@ -30,6 +31,8 @@ class LotteryView(ttk.Frame):
         self._presentation_index = 0
         self._total_parking = 0
         self._available_parking = 0
+        self._resident_quotas = {"PROPIETARIO": 0, "ARRENDATARIO": 0}
+        self._resident_assigned = {"PROPIETARIO": 0, "ARRENDATARIO": 0}
         self._animated_assignments = 0
         self._paused = False
         self._paused_by_navigation = False
@@ -43,6 +46,7 @@ class LotteryView(ttk.Frame):
         self._animation_plates: list[str] = []
         self._ball_header_id: int | None = None
         self._ball_items: list[tuple[int, int, int]] = []
+        self._promo_images: list[tk.PhotoImage] = []
         self._recent_winners_limit = load_recent_winners_limit()
         self._build()
         self._refresh_cycles()
@@ -51,12 +55,15 @@ class LotteryView(ttk.Frame):
     def _build(self) -> None:
         header = ttk.Frame(self)
         header.pack(fill="x", pady=(2, 8))
-        ttk.Label(header, text="Sorteo supervisado", style="Title.TLabel").pack(anchor="w")
+        title_block = ttk.Frame(header)
+        title_block.pack(side="left", fill="y")
+        ttk.Label(title_block, text="Sorteo supervisado", style="Title.TLabel").pack(anchor="w")
         ttk.Label(
-            header,
-            text="La animación presenta placa y parqueadero. Los detalles completos quedan disponibles en los reportes.",
+            title_block,
+            text="Placa y parqueadero asignado · resultados completos en Reportes.",
             style="Subtitle.TLabel",
         ).pack(anchor="w", pady=(5, 0))
+        self._build_minksoft_promo(header)
 
         cycle_row = ttk.Frame(self)
         cycle_row.pack(fill="x", pady=(0, 8))
@@ -67,24 +74,25 @@ class LotteryView(ttk.Frame):
         self._cycle_picker.pack(side="left")
         self._cycle_picker.bind("<<ComboboxSelected>>", lambda _event: self._load_selected_cycle())
 
-        self._button_row = ttk.Frame(cycle_row)
-        self._button_row.pack(side="right")
+        self._button_row = ttk.Frame(self)
+        self._button_row.pack(fill="x", pady=(0, 8))
         self._simulate_button = ttk.Button(
             self._button_row, text="Iniciar sorteo", style="Accent.TButton", command=self._simulate,
         )
-        self._simulate_button.pack(side="left", padx=(7, 0))
+        self._simulate_button.pack(side="left", padx=(0, 7))
         self._pause_button = ttk.Button(
-            self._button_row, text="Pausar", command=self._pause, state="disabled",
+            self._button_row, text="Pausar", command=self._toggle_pause, state="disabled",
         )
-        self._pause_button.pack(side="left", padx=(7, 0))
-        self._continue_button = ttk.Button(
-            self._button_row, text="Continuar", command=self._continue, state="disabled",
-        )
-        self._continue_button.pack(side="left", padx=(7, 0))
+        self._pause_button.pack(side="left", padx=(0, 7))
         self._show_button = ttk.Button(
             self._button_row, text="Omitir animación", command=self._show_all, state="disabled",
         )
-        self._show_button.pack(side="left", padx=(7, 0))
+        self._show_button.pack(side="left", padx=(0, 7))
+        self._approve_execute_button = ttk.Button(
+            self._button_row, text="Aprobar y asignar cupos", style="Accent.TButton",
+            command=self._approve_and_execute, state="disabled",
+        )
+        self._approve_execute_button.pack(side="left")
 
         self._phase_banner = tk.Frame(self, background=COLORS["sidebar"], padx=16, pady=10)
         self._phase_banner.pack(fill="x", pady=(0, 8))
@@ -100,22 +108,6 @@ class LotteryView(ttk.Frame):
         ).pack(anchor="w", pady=(5, 0))
         self._progress = ttk.Progressbar(self, maximum=12, mode="determinate")
         self._progress.pack(fill="x", pady=(0, 8))
-
-        footer = ttk.Frame(self)
-        footer.pack(side="bottom", fill="x", pady=(5, 0))
-        self._approve_button = ttk.Button(
-            footer, text="Aprobar resultado", command=self._approve, state="disabled",
-        )
-        self._approve_button.pack(side="right", padx=(8, 0))
-        self._execute_button = ttk.Button(
-            footer, text="Ejecutar asignaciones definitivas", style="Accent.TButton",
-            command=self._execute, state="disabled",
-        )
-        self._execute_button.pack(side="right")
-        self._repeat_button = ttk.Button(
-            footer, text="Repetir sorteo (admin)", command=self._repeat, state="disabled",
-        )
-        self._repeat_button.pack(side="right", padx=(8, 0))
 
         display = ttk.Frame(self)
         display.pack(fill="both", expand=True, pady=(0, 4))
@@ -155,19 +147,19 @@ class LotteryView(ttk.Frame):
         side_panel.grid(row=0, column=1, sticky="nsew", padx=(8, 0))
         side_panel.columnconfigure(0, weight=1)
         side_panel.rowconfigure(1, weight=1)
-        availability_card = ttk.Frame(side_panel, style="Card.TFrame", padding=(12, 8))
-        availability_card.grid(row=0, column=0, sticky="ew", pady=(0, 7))
-        ttk.Label(availability_card, text="Disponibilidad", style="Section.TLabel").pack(anchor="w")
-        self._availability_canvas = tk.Canvas(
-            availability_card, width=190, height=95, background=COLORS["surface"],
-            highlightthickness=0, borderwidth=0,
+        availability_row = ttk.Frame(side_panel)
+        availability_row.grid(row=0, column=0, sticky="ew", pady=(0, 7))
+        for column in range(3):
+            availability_row.columnconfigure(column, weight=1, uniform="availability")
+        self._availability_canvas, self._availability_label = self._build_availability_card(
+            availability_row, 0, "General",
         )
-        self._availability_canvas.pack(expand=True, pady=(1, 0))
-        self._availability_label = ttk.Label(
-            availability_card, text="Sin parqueaderos registrados", style="Body.TLabel",
-            anchor="center", justify="center",
+        self._owner_canvas, self._owner_label = self._build_availability_card(
+            availability_row, 1, "Propietarios",
         )
-        self._availability_label.pack(fill="x")
+        self._renter_canvas, self._renter_label = self._build_availability_card(
+            availability_row, 2, "Arrendatarios",
+        )
 
         recent_card = ttk.Frame(side_panel, style="Card.TFrame", padding=(10, 9))
         recent_card.grid(row=1, column=0, sticky="nsew")
@@ -189,6 +181,53 @@ class LotteryView(ttk.Frame):
         self._recent_table.configure(yscrollcommand=recent_scroll.set)
         self._recent_table.pack(side="left", fill="both", expand=True)
         recent_scroll.pack(side="right", fill="y")
+
+    def _build_availability_card(
+        self, parent: ttk.Frame, column: int, title: str,
+    ) -> tuple[tk.Canvas, ttk.Label]:
+        card = ttk.Frame(parent, style="Card.TFrame", padding=(5, 7))
+        card.grid(row=0, column=column, sticky="nsew", padx=(0 if column == 0 else 3, 0))
+        ttk.Label(card, text=title, style="Section.TLabel", anchor="center").pack(fill="x")
+        canvas = tk.Canvas(
+            card, width=108, height=76, background=COLORS["surface"],
+            highlightthickness=0, borderwidth=0,
+        )
+        canvas.pack(fill="x", expand=True, pady=(1, 0))
+        label = ttk.Label(
+            card, text="0 / 0 disponibles", style="Body.TLabel", anchor="center",
+            justify="center", font=("Segoe UI", 8),
+        )
+        label.pack(fill="x")
+        return canvas, label
+
+    def _build_minksoft_promo(self, parent: ttk.Frame) -> None:
+        background = "#E7EFF2"
+        promo = tk.Frame(
+            parent, background=background, padx=12, pady=6,
+            highlightthickness=1, highlightbackground="#D5E0E4",
+        )
+        promo.pack(side="left", fill="both", expand=True, padx=(16, 0), pady=(1, 2))
+        tk.Label(
+            promo, text="MINKSOFT", background=background,
+            foreground=COLORS["accent"], font=("Segoe UI", 10, "bold"), anchor="center",
+        ).pack(fill="x", pady=(0, 4))
+        contacts = tk.Frame(promo, background=background)
+        contacts.pack(fill="both", expand=True)
+        for column in range(3):
+            contacts.columnconfigure(column, weight=1, uniform="minksoft_contacts")
+        assets = Path(__file__).resolve().parent.parent / "assets"
+        for column, (filename, text) in enumerate((
+            ("promo_instagram.png", "@mink.soft"),
+            ("promo_whatsapp.png", "3503902155"),
+            ("promo_website.png", "www.minksoft.co"),
+        )):
+            photo = tk.PhotoImage(file=str(assets / filename))
+            self._promo_images.append(photo)
+            tk.Label(
+                contacts, image=photo, text=text, compound="left",
+                background=background, foreground=COLORS["text"],
+                font=("Segoe UI", 10, "bold"), padx=6, anchor="center",
+            ).grid(row=0, column=column, sticky="nsew", padx=(0, 6))
 
     def _refresh_cycles(self) -> None:
         self._recent_winners_limit = load_recent_winners_limit()
@@ -230,8 +269,7 @@ class LotteryView(ttk.Frame):
             if self._paused_by_navigation:
                 self._paused = False
                 self._paused_by_navigation = False
-                self._pause_button.configure(state="normal")
-                self._continue_button.configure(state="disabled")
+                self._pause_button.configure(text="Pausar", state="normal")
                 self._start_ball_animation()
                 self._after_id = self.after(1, self._advance_presentation)
             return
@@ -264,6 +302,7 @@ class LotteryView(ttk.Frame):
         self._total_parking = int(summary["total_parking"]) if summary else 0
         self._available_parking = self._total_parking
         self._animated_assignments = 0
+        self._set_resident_availability([])
         self._animation_plates = list(dict.fromkeys(
             result["placa"] for result in summary["results"] if result.get("placa")
         )) if summary else []
@@ -273,12 +312,9 @@ class LotteryView(ttk.Frame):
         self._draw_lottery_balls(self._ball_frame, moving=True)
         self._start_ball_animation()
         self._progress.configure(value=0)
-        self._approve_button.configure(state="disabled")
-        self._execute_button.configure(state="disabled")
-        self._repeat_button.configure(state="disabled")
+        self._approve_execute_button.configure(state="disabled", text="Aprobar y asignar cupos")
         self._show_button.configure(state="disabled", text="Omitir animación", command=self._show_all)
-        self._pause_button.configure(state="disabled")
-        self._continue_button.configure(state="disabled")
+        self._pause_button.configure(text="Pausar", state="disabled")
         if cycle is None:
             self._phase_title.set("Cree un ciclo para preparar el sorteo")
             self._phase_detail.set("La inscripción requiere un ciclo abierto.")
@@ -321,6 +357,7 @@ class LotteryView(ttk.Frame):
         self._total_parking = int(self._summary.get("total_parking", 0))
         self._available_parking = self._total_parking
         self._animated_assignments = 0
+        self._set_resident_availability([])
         self._animation_plates = list(dict.fromkeys(
             result["placa"] for result in self._summary["results"] if result.get("placa")
         ))
@@ -347,12 +384,9 @@ class LotteryView(ttk.Frame):
             self._append_group_events(renters, results_by_phase, "arrendatarios")
 
         self._progress.configure(maximum=max(1, len(phases)), value=0)
-        self._pause_button.configure(state="normal")
-        self._continue_button.configure(state="disabled")
+        self._pause_button.configure(text="Pausar", state="normal")
         self._show_button.configure(state="normal", text="Omitir animación", command=self._show_all)
-        self._approve_button.configure(state="disabled")
-        self._execute_button.configure(state="disabled")
-        self._repeat_button.configure(state="disabled")
+        self._approve_execute_button.configure(state="disabled", text="Aprobar y asignar cupos")
         self._draw_availability()
         self._clear_recent_winners()
         self._draw_lottery_balls(self._ball_frame, moving=True)
@@ -396,6 +430,9 @@ class LotteryView(ttk.Frame):
             if result.get("estado") == "ASIGNADO":
                 self._animated_assignments += 1
                 self._available_parking = max(0, self._total_parking - self._animated_assignments)
+                resident_type = result.get("tipo_residente")
+                if resident_type in self._resident_assigned:
+                    self._resident_assigned[resident_type] += 1
                 self._draw_availability()
             interval = self._summary.get("configuration", {}).get("assignment_interval_seconds", 4)
             self._after_id = self.after(max(1, int(interval)) * 1000, self._advance_presentation)
@@ -532,17 +569,30 @@ class LotteryView(ttk.Frame):
         self._assignment_status.configure(text="Cupo asignado")
 
     def _draw_availability(self) -> None:
-        canvas = self._availability_canvas
+        total = max(0, self._total_parking)
+        available = min(max(0, self._available_parking), total)
+        self._draw_pie(self._availability_canvas, available, total)
+        self._availability_label.configure(text=f"{available} / {total} disponibles")
+
+        owner_total = max(0, self._resident_quotas["PROPIETARIO"])
+        owner_available = max(0, owner_total - self._resident_assigned["PROPIETARIO"])
+        self._draw_pie(self._owner_canvas, owner_available, owner_total)
+        self._owner_label.configure(text=f"{owner_available} / {owner_total} disponibles")
+
+        renter_total = max(0, self._resident_quotas["ARRENDATARIO"])
+        renter_available = max(0, renter_total - self._resident_assigned["ARRENDATARIO"])
+        self._draw_pie(self._renter_canvas, renter_available, renter_total)
+        self._renter_label.configure(text=f"{renter_available} / {renter_total} disponibles")
+
+    def _draw_pie(self, canvas: tk.Canvas, available: int, total: int) -> None:
         canvas.delete("all")
-        width = max(canvas.winfo_width(), 190)
-        height = max(canvas.winfo_height(), 95)
-        diameter = max(82, min(width - 18, height - 12))
+        width = max(canvas.winfo_width(), canvas.winfo_reqwidth())
+        height = max(canvas.winfo_height(), canvas.winfo_reqheight())
+        diameter = max(52, min(width - 10, height - 4))
         left = (width - diameter) / 2
         top = (height - diameter) / 2
         right, bottom = left + diameter, top + diameter
-        total = max(0, self._total_parking)
-        available = min(max(0, self._available_parking), total)
-        ratio = available / total if total else 0
+        ratio = min(1, max(0, available) / total) if total else 0
         canvas.create_oval(left, top, right, bottom, fill="#E6ECEF", outline="")
         if ratio >= 1:
             canvas.create_oval(left, top, right, bottom, fill=COLORS["accent"], outline="")
@@ -552,16 +602,23 @@ class LotteryView(ttk.Frame):
                 style=tk.PIESLICE, fill=COLORS["accent"], outline="",
             )
         canvas.create_text(
-            width / 2, top + diameter * 0.47, text=f"{round(ratio * 100)}%", fill=COLORS["text"],
-            font=("Segoe UI", 20, "bold"),
+            width / 2, height / 2, text=f"{round(ratio * 100)}%", fill=COLORS["text"],
+            font=("Segoe UI", 14, "bold"),
         )
-        canvas.create_text(
-            width / 2, top + diameter * 0.65, text="disponible", fill=COLORS["muted"], font=("Segoe UI", 8),
-        )
-        self._availability_label.configure(
-            text=f"{available} de {total} parqueadero(s) disponibles"
-            if total else "Sin parqueaderos registrados"
-        )
+
+    def _set_resident_availability(self, assigned_results: list[dict]) -> None:
+        quotas = self._summary.get("resident_quotas", {}) if self._summary else {}
+        self._resident_quotas = {
+            "PROPIETARIO": max(0, int(quotas.get("PROPIETARIO", 0))),
+            "ARRENDATARIO": max(0, int(quotas.get("ARRENDATARIO", 0))),
+        }
+        self._resident_assigned = {
+            resident_type: sum(
+                row.get("estado") == "ASIGNADO" and row.get("tipo_residente") == resident_type
+                for row in assigned_results
+            )
+            for resident_type in ("PROPIETARIO", "ARRENDATARIO")
+        }
 
     def _pause(self) -> None:
         if not self._is_presenting or self._paused:
@@ -576,15 +633,13 @@ class LotteryView(ttk.Frame):
             self._after_id = None
         self._phase_title.set("Sorteo pausado")
         self._phase_detail.set("Presione Continuar para seguir con la siguiente asignación.")
-        self._pause_button.configure(state="disabled")
-        self._continue_button.configure(state="normal")
+        self._pause_button.configure(text="Continuar", state="normal")
 
     def _continue(self) -> None:
         if self._is_presenting and self._paused:
             self._paused = False
             self._paused_by_navigation = False
-            self._continue_button.configure(state="disabled")
-            self._pause_button.configure(state="normal")
+            self._pause_button.configure(text="Pausar", state="normal")
             self._start_ball_animation()
             self._advance_presentation()
 
@@ -600,8 +655,7 @@ class LotteryView(ttk.Frame):
             maximum=max(1, len(self._summary["phases"])), value=len(self._summary["phases"]),
         )
         self._pending_result = None
-        self._pause_button.configure(state="disabled")
-        self._continue_button.configure(state="disabled")
+        self._pause_button.configure(text="Pausar", state="disabled")
         self._show_button.configure(
             state="normal", text="Reproducir animación", command=self._start_presentation,
         )
@@ -614,6 +668,7 @@ class LotteryView(ttk.Frame):
         self._total_parking = int(self._summary.get("total_parking", 0))
         self._animated_assignments = len(assigned)
         self._available_parking = max(0, self._total_parking - len(assigned))
+        self._set_resident_availability(assigned)
         self._draw_availability()
         self._populate_recent_winners(assigned)
         last_result = assigned[-1] if assigned else None
@@ -624,8 +679,7 @@ class LotteryView(ttk.Frame):
         self._progress.configure(
             maximum=max(1, len(self._summary["phases"])), value=len(self._summary["phases"]),
         )
-        self._pause_button.configure(state="disabled")
-        self._continue_button.configure(state="disabled")
+        self._pause_button.configure(text="Pausar", state="disabled")
         self._show_button.configure(
             state="normal", text="Reproducir animación", command=self._start_presentation,
         )
@@ -635,64 +689,72 @@ class LotteryView(ttk.Frame):
         if not self._summary:
             return
         status = self._summary["draw"]["estado"]
-        self._approve_button.configure(state="normal" if status == "PENDIENTE_REVISION" else "disabled")
-        self._execute_button.configure(state="normal" if status == "APROBADO" else "disabled")
         user = getattr(self.winfo_toplevel(), "active_user", None)
-        can_repeat = bool(
-            user and user.get("rol") == "ADMINISTRADOR"
-            and status in ("PENDIENTE_REVISION", "APROBADO")
-        )
-        self._repeat_button.configure(state="normal" if can_repeat else "disabled")
+        is_admin = bool(user and user.get("rol") == "ADMINISTRADOR")
+        if status == "PENDIENTE_REVISION":
+            self._approve_execute_button.configure(
+                text="Aprobar y asignar cupos",
+                state="normal" if is_admin else "disabled",
+            )
+        elif status == "APROBADO":
+            self._approve_execute_button.configure(text="Ejecutar asignaciones", state="normal")
+        else:
+            self._approve_execute_button.configure(
+                text="Aprobar y asignar cupos", state="disabled",
+            )
 
-    def _approve(self) -> None:
+    def _toggle_pause(self) -> None:
+        if not self._is_presenting:
+            return
+        if self._paused:
+            self._continue()
+        else:
+            self._pause()
+
+    def _approve_and_execute(self) -> None:
         if self._draw_id is None or not self._summary:
             return
         user = getattr(self.winfo_toplevel(), "active_user", None)
-        if not user or user.get("rol") != "ADMINISTRADOR":
-            messagebox.showerror("Permiso requerido", "Solo un administrador puede aprobar el resultado.", parent=self)
-            return
-        if not messagebox.askyesno(
-            "Confirmar aprobación", "Se registrará la aprobación de esta simulación. ¿Desea continuar?", parent=self,
-        ):
-            return
-        try:
-            approve_draw(self._draw_id, user["nombre_usuario"])
-        except ValueError as exc:
-            messagebox.showerror("No se pudo aprobar", str(exc), parent=self)
-            return
-        self._summary = get_draw_summary(self._draw_id)
-        self._display_saved_summary()
-        messagebox.showinfo(
-            "Aprobación registrada", "El resultado quedó aprobado y listo para ejecución definitiva.", parent=self,
-        )
-
-    def _execute(self) -> None:
-        if self._draw_id is None:
-            return
-        user = getattr(self.winfo_toplevel(), "active_user", None)
         if not user:
-            messagebox.showerror("Sesión requerida", "Inicie sesión antes de ejecutar asignaciones.", parent=self)
+            messagebox.showerror("Sesión requerida", "Inicie sesión antes de aprobar y asignar los cupos.", parent=self)
             return
-        confirmation = simpledialog.askstring(
-            "Confirmación crítica", "Escriba EJECUTAR para aplicar las asignaciones definitivas:", parent=self,
+        draw_status = self._summary["draw"]["estado"]
+        needs_approval = draw_status == "PENDIENTE_REVISION"
+        if needs_approval and user.get("rol") != "ADMINISTRADOR":
+            messagebox.showerror(
+                "Permiso requerido", "Solo un administrador puede aprobar y asignar los cupos.", parent=self,
+            )
+            return
+        if draw_status not in ("PENDIENTE_REVISION", "APROBADO"):
+            return
+        action = (
+            "aprobar el resultado y ejecutar las asignaciones definitivas"
+            if needs_approval else "ejecutar las asignaciones definitivas aprobadas"
         )
-        if confirmation is None:
-            return
         if not messagebox.askyesno(
-            "Confirmar asignaciones definitivas",
-            "La operación guardará una copia de seguridad y actualizará el inventario. ¿Continuar?",
+            "Confirmar sorteo definitivo",
+            f"Se va a {action}. La aplicación creará una copia de seguridad antes de actualizar el inventario. "
+            "¿Desea continuar?",
             parent=self,
         ):
             return
         try:
-            backup_path = execute_approved_draw(self._draw_id, confirmation, user["nombre_usuario"])
+            if needs_approval:
+                approve_draw(self._draw_id, user["nombre_usuario"])
+            backup_path = execute_approved_draw(
+                self._draw_id, "EJECUTAR", user["nombre_usuario"],
+            )
         except ValueError as exc:
-            messagebox.showerror("No se pudo ejecutar", str(exc), parent=self)
+            self._summary = get_draw_summary(self._draw_id)
+            self._display_saved_summary()
+            messagebox.showerror("No se pudo completar el sorteo", str(exc), parent=self)
             return
         self._summary = get_draw_summary(self._draw_id)
         self._display_saved_summary()
         messagebox.showinfo(
-            "Sorteo ejecutado", f"Las asignaciones quedaron guardadas.\nCopia previa:\n{backup_path}", parent=self,
+            "Sorteo ejecutado",
+            f"El resultado se aprobó y las asignaciones quedaron guardadas.\nCopia previa:\n{backup_path}",
+            parent=self,
         )
         self._refresh_cycles()
 
@@ -738,6 +800,7 @@ class LotteryView(ttk.Frame):
         self._total_parking = int(self._summary.get("total_parking", 0))
         self._animated_assignments = len(assigned)
         self._available_parking = max(0, self._total_parking - len(assigned))
+        self._set_resident_availability(assigned)
         self._draw_availability()
         self._populate_recent_winners(assigned)
         last_result = assigned[-1] if assigned else None

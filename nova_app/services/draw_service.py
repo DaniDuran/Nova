@@ -11,6 +11,7 @@ import uuid
 from pathlib import Path
 
 from nova_app.database.connection import create_backup, get_database_path, open_database
+from nova_app.services.logging_service import get_app_logger
 
 
 ALGORITHM_VERSION = "nova-hmac-sha256-fisher-yates-3"
@@ -26,12 +27,17 @@ RESIDENT_GROUPS = (
     ("PROPIETARIO", "Propietarios"),
     ("ARRENDATARIO", "Arrendatarios"),
 )
+_logger = get_app_logger("draw")
 
 
 def simulate_cycle(
     cycle_id: int, seed: int | str | None = None, database_path: str | Path | None = None
 ) -> int:
     """Calcula y guarda una simulación provisional y reproducible."""
+    _logger.info(
+        "Inicio de simulación; ciclo_id=%s, semilla_explicita=%s.",
+        cycle_id, seed is not None,
+    )
     seed_value = secrets.token_hex(32) if seed is None else str(seed)
     rng = DeterministicRandom(seed_value)
     source_path = Path(database_path) if database_path else get_database_path()
@@ -83,6 +89,19 @@ def simulate_cycle(
             raise ValueError("Cierre las inscripciones antes de simular el sorteo.")
 
         snapshot = _load_input_snapshot(connection, cycle_id)
+        _logger.info(
+            "Entradas cargadas; ciclo_id=%s, unidades=%s, unidades_prioritarias=%s, "
+            "vehiculos=%s, parqueaderos=%s, compatibilidades=%s, porcentaje_propietarios=%s, "
+            "porcentaje_arrendatarios=%s.",
+            cycle_id,
+            len(snapshot["units"]),
+            sum(bool(unit["priority"]) for unit in snapshot["units"]),
+            len(snapshot["vehicles"]),
+            len(snapshot["parking"]),
+            len(snapshot["compatibilities"]),
+            snapshot["configuration"]["owner_percentage"],
+            snapshot["configuration"]["renter_percentage"],
+        )
         if not snapshot["vehicles"]:
             raise ValueError("El ciclo no tiene vehículos activos de unidades inscritas.")
         snapshot_text = _canonical(snapshot)
@@ -99,7 +118,20 @@ def simulate_cycle(
              rules_version, input_hash, snapshot_text),
         )
         draw_id = int(cursor.lastrowid)
-        result = _run_phases(connection, draw_id, snapshot, rng)
+        try:
+            result = _run_phases(connection, draw_id, snapshot, rng)
+        except Exception:
+            _logger.exception(
+                "Error al calcular fases; ciclo_id=%s, sorteo_id=%s, unidades=%s, "
+                "vehiculos=%s, parqueaderos=%s, unidades_prioritarias=%s.",
+                cycle_id,
+                draw_id,
+                len(snapshot["units"]),
+                len(snapshot["vehicles"]),
+                len(snapshot["parking"]),
+                sum(bool(unit["priority"]) for unit in snapshot["units"]),
+            )
+            raise
         for row in result:
             connection.execute(
                 "INSERT INTO resultados_simulacion "
@@ -118,6 +150,16 @@ def simulate_cycle(
             "INSERT INTO auditoria (nombre_usuario, accion, entidad, entidad_id, ciclo_id, datos_nuevos, detalle) "
             "VALUES ('Sistema local', 'SIMULAR_SORTEO', 'SORTEO', ?, ?, ?, 'Simulación reproducible creada; pendiente de revisión')",
             (str(draw_id), cycle_id, _canonical({"seed": str(seed_value), "input_hash": input_hash})),
+        )
+        _logger.info(
+            "Simulación completada; ciclo_id=%s, sorteo_id=%s, resultados=%s, asignados=%s, "
+            "sin_cupo=%s, hash_entradas=%s.",
+            cycle_id,
+            draw_id,
+            len(result),
+            sum(row["status"] == "ASIGNADO" for row in result),
+            sum(row["status"] != "ASIGNADO" for row in result),
+            input_hash,
         )
     return draw_id
 
@@ -339,6 +381,11 @@ def get_draw_summary(draw_id: int, database_path: str | Path | None = None) -> d
         "approval": dict(approval) if approval else None,
         "total_parking": total_parking,
         "configuration": draw_configuration,
+        "resident_quotas": _resident_quotas(
+            total_parking,
+            int(draw_configuration.get("owner_percentage", 70)),
+            snapshot.get("units", []),
+        ),
     }
 
 
@@ -348,6 +395,47 @@ def get_latest_draw_for_cycle(cycle_id: int, database_path: str | Path | None = 
             "SELECT id FROM sorteos WHERE ciclo_id=? ORDER BY numero_simulacion DESC LIMIT 1", (cycle_id,)
         ).fetchone()
     return int(row[0]) if row else None
+
+
+def _resident_quotas(total_parking: int, owner_percentage: int, units: list[dict]) -> dict[str, int]:
+    """Calcula los cupos por grupo con la misma distribución usada por el sorteo."""
+    disabled_by_group = {
+        resident_type: sum(
+            unit.get("resident_type") == resident_type and bool(unit.get("priority"))
+            for unit in units
+        )
+        for resident_type, _ in RESIDENT_GROUPS
+    }
+    owner_total_quota = (total_parking * owner_percentage + 50) // 100
+    group_total_quota = {
+        "PROPIETARIO": owner_total_quota,
+        "ARRENDATARIO": total_parking - owner_total_quota,
+    }
+    remaining_slots = total_parking - sum(disabled_by_group.values())
+    group_needs = {
+        resident_type: max(0, group_total_quota[resident_type] - disabled_by_group[resident_type])
+        for resident_type, _ in RESIDENT_GROUPS
+    }
+    need_total = sum(group_needs.values())
+    if need_total > remaining_slots and need_total:
+        owner_normal_quota = (
+            remaining_slots * group_needs["PROPIETARIO"] * 2 + need_total
+        ) // (2 * need_total)
+        normal_quota = {
+            "PROPIETARIO": owner_normal_quota,
+            "ARRENDATARIO": remaining_slots - owner_normal_quota,
+        }
+    else:
+        extra_slots = remaining_slots - need_total
+        owner_extra = (extra_slots * owner_percentage + 50) // 100
+        normal_quota = {
+            "PROPIETARIO": group_needs["PROPIETARIO"] + owner_extra,
+            "ARRENDATARIO": group_needs["ARRENDATARIO"] + extra_slots - owner_extra,
+        }
+    return {
+        resident_type: disabled_by_group[resident_type] + normal_quota[resident_type]
+        for resident_type, _ in RESIDENT_GROUPS
+    }
 
 
 def _run_phases(connection: sqlite3.Connection, draw_id: int, snapshot: dict, rng: "DeterministicRandom") -> list[dict]:
@@ -383,35 +471,17 @@ def _run_phases(connection: sqlite3.Connection, draw_id: int, snapshot: dict, rn
     }
     available_ids.difference_update(parking_id for _, parking_id in guaranteed_by_unit.values())
 
-    disabled_by_group = {
-        resident_type: sum(unit["resident_type"] == resident_type for unit in disability_units)
-        for resident_type, _ in RESIDENT_GROUPS
-    }
     total_parking = len(parking)
-    owner_total_quota = (total_parking * snapshot["configuration"]["owner_percentage"] + 50) // 100
-    group_total_quota = {
-        "PROPIETARIO": owner_total_quota,
-        "ARRENDATARIO": total_parking - owner_total_quota,
-    }
     remaining_slots = total_parking - len(disability_units)
-    group_needs = {
-        resident_type: max(0, group_total_quota[resident_type] - disabled_by_group[resident_type])
+    quotas = _resident_quotas(
+        total_parking, snapshot["configuration"]["owner_percentage"], disability_units,
+    )
+    normal_quota = {
+        resident_type: quotas[resident_type] - sum(
+            unit["resident_type"] == resident_type for unit in disability_units
+        )
         for resident_type, _ in RESIDENT_GROUPS
     }
-    need_total = sum(group_needs.values())
-    if need_total > remaining_slots and need_total:
-        owner_normal_quota = (remaining_slots * group_needs["PROPIETARIO"] * 2 + need_total) // (2 * need_total)
-        normal_quota = {
-            "PROPIETARIO": owner_normal_quota,
-            "ARRENDATARIO": remaining_slots - owner_normal_quota,
-        }
-    else:
-        extra_slots = remaining_slots - need_total
-        owner_extra = (extra_slots * snapshot["configuration"]["owner_percentage"] + 50) // 100
-        normal_quota = {
-            "PROPIETARIO": group_needs["PROPIETARIO"] + owner_extra,
-            "ARRENDATARIO": group_needs["ARRENDATARIO"] + extra_slots - owner_extra,
-        }
     normal_assignments_by_group = {resident_type: 0 for resident_type, _ in RESIDENT_GROUPS}
 
     for resident_type, group_label in RESIDENT_GROUPS:
@@ -436,7 +506,9 @@ def _run_phases(connection: sqlite3.Connection, draw_id: int, snapshot: dict, rn
             candidate_by_id = {vehicle["id"]: vehicle for vehicle in candidates}
             guaranteed_vehicles = [
                 vehicle_id for vehicle_id, (unit_id, _) in guaranteed_by_vehicle.items()
-                if unit_by_id[unit_id]["resident_type"] == resident_type and vehicle_id in candidate_by_id
+                if category_order == 1
+                and unit_by_id[unit_id]["resident_type"] == resident_type
+                and vehicle_id in candidate_by_id
             ]
             rng.shuffle(guaranteed_vehicles)
             guaranteed_set = set(guaranteed_vehicles)
@@ -456,9 +528,25 @@ def _run_phases(connection: sqlite3.Connection, draw_id: int, snapshot: dict, rn
                 last_phase[vehicle_id] = phase_id
                 reason = ""
                 guarantee = guaranteed_by_vehicle.get(vehicle_id)
-                if guarantee is not None:
+                if guarantee is not None and category_order == 1:
                     guaranteed_unit_id, parking_id = guarantee
                     if guaranteed_unit_id != unit_id or vehicle_id in assigned:
+                        _logger.error(
+                            "Reserva prioritaria inconsistente; sorteo_id=%s, fase=%s, "
+                            "codigo_fase=%s, categoria=%s, tipo_residente=%s, vehiculo_id=%s, "
+                            "unidad_candidata_id=%s, unidad_reservada_id=%s, parqueadero_reservado_id=%s, "
+                            "asignacion_previa=%s.",
+                            draw_id,
+                            phase_id,
+                            phase_code,
+                            code,
+                            resident_type,
+                            vehicle_id,
+                            unit_id,
+                            guaranteed_unit_id,
+                            parking_id,
+                            assigned.get(vehicle_id),
+                        )
                         raise ValueError("La reserva de discapacidad contiene un participante inconsistente.")
                     enabled_count += 1
                     assigned[vehicle_id] = (parking_id, phase_id, True)
@@ -593,6 +681,23 @@ def _match_disability_participants(
     for unit_id in ordered_units:
         if not place(unit_id, set()):
             unmatched = {unit["id"] for unit in disability_units} - {value[0] for value in matching.values()}
+            _logger.error(
+                "No hay reserva compatible para participantes prioritarios; unidades_sin_reserva=%s, "
+                "unidades_prioritarias=%s, parqueaderos=%s, parqueaderos_prioritarios=%s, "
+                "compatibilidades=%s, vehiculos_candidatos=%s.",
+                sorted(unmatched),
+                len(disability_units),
+                len(parking),
+                len(priority_parking_ids),
+                len(compat),
+                {
+                    missing_unit_id: [
+                        {"vehiculo_id": vehicle["id"], "tipo_vehiculo": vehicle["type_code"]}
+                        for vehicle in vehicles_by_unit.get(missing_unit_id, [])
+                    ]
+                    for missing_unit_id in sorted(unmatched)
+                },
+            )
             labels = [
                 f"{unit['torre']}-{unit['apartamento']}"
                 for unit in disability_units if unit["id"] in unmatched
