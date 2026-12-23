@@ -91,7 +91,7 @@ def close_cycle_registrations(cycle_id: int, database_path: str | Path | None = 
 
 @_log_cycle_process
 def reopen_cycle_registrations(cycle_id: int, database_path: str | Path | None = None) -> None:
-    """Reabre las inscripciones si aún no existe una simulación inmutable."""
+    """Reabre las inscripciones si aún no se han generado resultados de sorteo."""
     with open_database(database_path) as connection:
         connection.execute("BEGIN IMMEDIATE")
         cycle = connection.execute(

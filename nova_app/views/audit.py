@@ -56,9 +56,14 @@ class AuditView(ttk.Frame):
         rows = list_audit(self._search.get())
         self._table.delete(*self._table.get_children())
         for index, row in enumerate(rows):
+            action = row["accion"]
+            detail = row["detalle"]
+            if action == "SIMULAR_SORTEO":
+                action = "INICIAR_SORTEO"
+                detail = "Resultado del sorteo preparado y pendiente de aprobación."
             self._table.insert(
                 "", "end", iid=str(index),
-                values=(row["ocurrido_en"], row["nombre_usuario"], row["accion"], row["entidad"],
-                        row["entidad_id"] or "—", row["ciclo_id"] or "—", row["detalle"]),
+                values=(row["ocurrido_en"], row["nombre_usuario"], action, row["entidad"],
+                        row["entidad_id"] or "—", row["ciclo_id"] or "—", detail),
             )
         self._summary.configure(text=f"{len(rows)} evento(s) · Se muestran como máximo 1.000 registros recientes")

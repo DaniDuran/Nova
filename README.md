@@ -7,17 +7,17 @@ Aplicación de escritorio local para administrar unidades residenciales, partici
 - Panel de indicadores, unidades, inventario de parqueaderos y matriz de compatibilidad.
 - Ciclos de sorteo, inscripción manual o por CSV, prioridad por discapacidad y múltiples vehículos por unidad.
 - Eliminación administrativa de ciclos y sus resultados, con confirmación explícita y auditoría conservada.
-- Limpieza de datos para pruebas, conservando unidades residenciales y parqueaderos.
+- Limpieza de datos del sistema, conservando las cuentas de usuario y restableciendo la configuración.
 - Importación con vista previa y reporte de filas inválidas; plantillas CSV en `templates/`.
 - Configuración versionada de prioridades y cupos máximos por unidad.
 - Intervalo configurable entre asignaciones del sorteo, con valor inicial de 4 segundos.
 - Reapertura de inscripciones de ciclos cerrados antes de iniciar un sorteo.
-- Sorteo reproducible con semilla, fotografía lógica y hash de entradas; animación por fases con bienvenida para propietarios y arrendatarios, asignación placa-parqueadero, gráfico de disponibilidad y revisión humana.
-- Respaldo automático antes de simular y antes de aplicar asignaciones; copia manual y restauración validada.
+- Sorteo reproducible con semilla, fotografía lógica y hash de entradas; animación por fases para propietarios y arrendatarios, revisión intermedia de resultados y distribución de cupos por categoría.
+- Respaldo automático al iniciar el sorteo y antes de aplicar asignaciones; copia manual y restauración validada.
 - Usuarios locales con perfiles, contraseñas derivadas con PBKDF2, auditoría y resultados históricos inmutables.
 - Reportes CSV, XLSX y PDF generados sin dependencias externas en tiempo de ejecución.
 
-La ejecución definitiva verifica que los datos no hayan cambiado desde la simulación y aplica todas las asignaciones en una transacción SQLite. Un administrador puede autorizar una nueva simulación de una propuesta pendiente o aprobada: la anterior queda invalidada, con sus resultados conservados y una nueva entrada de auditoría. Un sorteo ya ejecutado requiere un ciclo nuevo.
+La aprobación final verifica que los datos no hayan cambiado desde que se prepararon los resultados y aplica todas las asignaciones en una transacción SQLite. Un administrador puede autorizar repetir un sorteo pendiente o aprobado: el resultado anterior queda invalidado en el historial y se registra una nueva ejecución. Un sorteo ya ejecutado requiere un ciclo nuevo.
 
 ## Ejecutar desde el código fuente
 
@@ -31,7 +31,7 @@ No se requieren paquetes de Python para ejecutar el código fuente. La base se c
 
 ## Instalador de Windows
 
-La versión 0.1.20 agrega el ocultamiento del menú lateral, una tabla configurable de ganadores recientes y una presentación del sorteo con balotas y bienvenida independiente para propietarios y arrendatarios. La versión 0.1.19 permite editar el tipo de residente de un participante desde una ventana individual o cambiarlo en varias filas seleccionadas. La versión 0.1.18 pausa el sorteo al cambiar de pantalla y lo reanuda en el mismo punto; también permite borrado múltiple y protege los registros ligados al historial. El instalador se genera en `installer-output/NOVA-app-Setup-0.1.20.exe`. Instala la aplicación por usuario y conserva los datos fuera de la carpeta de instalación.
+La versión 0.1.21 agrega la revisión por etapa de propietarios y arrendatarios, distribución porcentual de cupos, botones circulares para iniciar la segunda etapa y finalizar con aprobación y asignación, y elimina avisos intermedios para arrendatarios. La versión 0.1.20 agrega el ocultamiento del menú lateral, una tabla configurable de ganadores recientes y una presentación del sorteo con balotas. La versión 0.1.19 permite editar el tipo de residente de un participante desde una ventana individual o cambiarlo en varias filas seleccionadas. La versión 0.1.18 pausa el sorteo al cambiar de pantalla y lo reanuda en el mismo punto; también permite borrado múltiple y protege los registros ligados al historial. El instalador se genera en `installer-output/NOVA-app-Setup-0.1.21.exe`. Instala la aplicación por usuario y conserva los datos fuera de la carpeta de instalación.
 
 Para generar de nuevo el ejecutable y el instalador desde el código fuente, instale PyInstaller y, opcionalmente, Inno Setup 6, y ejecute:
 

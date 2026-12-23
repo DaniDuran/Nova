@@ -29,6 +29,11 @@ class LotteryView(ttk.Frame):
         self._summary: dict | None = None
         self._presentation_events: list[dict] = []
         self._presentation_index = 0
+        self._presentation_role = "PROPIETARIO"
+        self._owner_phases: list[dict] = []
+        self._renter_phases: list[dict] = []
+        self._results_by_phase: dict[int, list[dict]] = {}
+        self._checkpoint_stage: str | None = None
         self._total_parking = 0
         self._available_parking = 0
         self._resident_quotas = {"PROPIETARIO": 0, "ARRENDATARIO": 0}
@@ -60,7 +65,7 @@ class LotteryView(ttk.Frame):
         ttk.Label(title_block, text="Sorteo supervisado", style="Title.TLabel").pack(anchor="w")
         ttk.Label(
             title_block,
-            text="Placa y parqueadero asignado · resultados completos en Reportes.",
+            text="Placa, parqueadero y resultados por etapa.",
             style="Subtitle.TLabel",
         ).pack(anchor="w", pady=(5, 0))
         self._build_minksoft_promo(header)
@@ -76,10 +81,10 @@ class LotteryView(ttk.Frame):
 
         self._button_row = ttk.Frame(self)
         self._button_row.pack(fill="x", pady=(0, 8))
-        self._simulate_button = ttk.Button(
-            self._button_row, text="Iniciar sorteo", style="Accent.TButton", command=self._simulate,
+        self._start_draw_button = ttk.Button(
+            self._button_row, text="Iniciar sorteo", style="Accent.TButton", command=self._start_draw,
         )
-        self._simulate_button.pack(side="left", padx=(0, 7))
+        self._start_draw_button.pack(side="left", padx=(0, 7))
         self._pause_button = ttk.Button(
             self._button_row, text="Pausar", command=self._toggle_pause, state="disabled",
         )
@@ -117,6 +122,7 @@ class LotteryView(ttk.Frame):
 
         assignment_card = ttk.Frame(display, style="Card.TFrame", padding=(18, 8))
         assignment_card.grid(row=0, column=0, sticky="nsew", padx=(0, 8))
+        self._assignment_card = assignment_card
         ttk.Label(assignment_card, text="Extracción de balotas", style="Section.TLabel").pack(anchor="w")
         self._draw_canvas = tk.Canvas(
             assignment_card, height=105, background=COLORS["surface"],
@@ -145,6 +151,7 @@ class LotteryView(ttk.Frame):
 
         side_panel = ttk.Frame(display)
         side_panel.grid(row=0, column=1, sticky="nsew", padx=(8, 0))
+        self._side_panel = side_panel
         side_panel.columnconfigure(0, weight=1)
         side_panel.rowconfigure(1, weight=1)
         availability_row = ttk.Frame(side_panel)
@@ -181,6 +188,107 @@ class LotteryView(ttk.Frame):
         self._recent_table.configure(yscrollcommand=recent_scroll.set)
         self._recent_table.pack(side="left", fill="both", expand=True)
         recent_scroll.pack(side="right", fill="y")
+
+        self._build_checkpoint_screen(display)
+
+    def _build_checkpoint_screen(self, parent: ttk.Frame) -> None:
+        self._checkpoint_screen = ttk.Frame(parent, style="Card.TFrame", padding=(10, 9))
+        self._checkpoint_screen.grid(row=0, column=0, columnspan=2, sticky="nsew")
+        self._checkpoint_screen.grid_remove()
+        self._checkpoint_title = tk.StringVar(value="Resultados de propietarios")
+        ttk.Label(
+            self._checkpoint_screen, textvariable=self._checkpoint_title,
+            style="Section.TLabel",
+        ).pack(anchor="w", pady=(0, 7))
+
+        content = ttk.Frame(self._checkpoint_screen)
+        content.pack(fill="both", expand=True)
+        for column, weight in enumerate((3, 3, 2, 2)):
+            content.columnconfigure(column, weight=weight, uniform="checkpoint")
+        content.rowconfigure(0, weight=1)
+
+        winners_card = ttk.Frame(content, style="Card.TFrame", padding=(8, 7))
+        winners_card.grid(row=0, column=0, sticky="nsew", padx=(0, 4))
+        ttk.Label(winners_card, text="Vehículos ganadores", style="Section.TLabel").pack(anchor="w")
+        winners_frame = ttk.Frame(winners_card, style="Card.TFrame")
+        winners_frame.pack(fill="both", expand=True, pady=(5, 0))
+        self._checkpoint_winners = ttk.Treeview(
+            winners_frame, columns=("plate", "parking"), show="headings", height=7,
+        )
+        self._checkpoint_winners.heading("plate", text="PLACA")
+        self._checkpoint_winners.heading("parking", text="PARQUEADERO")
+        self._checkpoint_winners.column("plate", width=85, minwidth=65, anchor="center")
+        self._checkpoint_winners.column("parking", width=135, minwidth=90, anchor="center")
+        winners_scroll = ttk.Scrollbar(
+            winners_frame, orient="vertical", command=self._checkpoint_winners.yview,
+        )
+        self._checkpoint_winners.configure(yscrollcommand=winners_scroll.set)
+        self._checkpoint_winners.pack(side="left", fill="both", expand=True)
+        winners_scroll.pack(side="right", fill="y")
+
+        unassigned_card = ttk.Frame(content, style="Card.TFrame", padding=(8, 7))
+        unassigned_card.grid(row=0, column=1, sticky="nsew", padx=4)
+        ttk.Label(unassigned_card, text="Vehículos sin asignación", style="Section.TLabel").pack(anchor="w")
+        unassigned_frame = ttk.Frame(unassigned_card, style="Card.TFrame")
+        unassigned_frame.pack(fill="both", expand=True, pady=(5, 0))
+        self._checkpoint_unassigned = ttk.Treeview(
+            unassigned_frame, columns=("plate", "vehicle", "reason"), show="headings", height=7,
+        )
+        for column, title, width in (
+            ("plate", "PLACA", 62),
+            ("vehicle", "TIPO", 92),
+            ("reason", "DETALLE", 118),
+        ):
+            self._checkpoint_unassigned.heading(column, text=title)
+            self._checkpoint_unassigned.column(column, width=width, minwidth=60, anchor="center")
+        unassigned_scroll = ttk.Scrollbar(
+            unassigned_frame, orient="vertical", command=self._checkpoint_unassigned.yview,
+        )
+        self._checkpoint_unassigned.configure(yscrollcommand=unassigned_scroll.set)
+        self._checkpoint_unassigned.pack(side="left", fill="both", expand=True)
+        unassigned_scroll.pack(side="right", fill="y")
+
+        distribution_card = ttk.Frame(content, style="Card.TFrame", padding=(7, 7))
+        distribution_card.grid(row=0, column=2, sticky="nsew", padx=4)
+        self._distribution_title = tk.StringVar(value="Distribución de propietarios (100%)")
+        ttk.Label(
+            distribution_card, textvariable=self._distribution_title, style="Section.TLabel",
+            anchor="center", justify="center", wraplength=220,
+        ).pack(fill="x")
+        self._owner_distribution_canvas = tk.Canvas(
+            distribution_card, width=185, height=112, background=COLORS["surface"],
+            highlightthickness=0, borderwidth=0,
+        )
+        self._owner_distribution_canvas.pack(fill="x", expand=True, pady=(2, 3))
+        self._owner_distribution_table = ttk.Treeview(
+            distribution_card, columns=("category", "count", "percent"), show="headings", height=6,
+        )
+        self._owner_distribution_table.heading("category", text="CATEGORÍA")
+        self._owner_distribution_table.heading("count", text="#")
+        self._owner_distribution_table.heading("percent", text="%")
+        self._owner_distribution_table.column("category", width=112, minwidth=85, anchor="w")
+        self._owner_distribution_table.column("count", width=34, minwidth=28, anchor="center", stretch=False)
+        self._owner_distribution_table.column("percent", width=48, minwidth=40, anchor="center", stretch=False)
+        self._owner_distribution_table.pack(fill="x")
+
+        action_card = ttk.Frame(content, style="Card.TFrame", padding=(7, 7))
+        action_card.grid(row=0, column=3, sticky="nsew", padx=(4, 0))
+        ttk.Label(
+            action_card, text="Siguiente paso", style="Section.TLabel", anchor="center",
+        ).pack(fill="x")
+        self._checkpoint_action_canvas = tk.Canvas(
+            action_card, width=200, height=205, background=COLORS["surface"],
+            highlightthickness=0, borderwidth=0, cursor="hand2",
+        )
+        self._checkpoint_action_canvas.pack(expand=True, pady=(2, 0))
+        self._checkpoint_action_canvas.bind("<Button-1>", self._checkpoint_action_clicked)
+        self._checkpoint_action_canvas.bind("<Enter>", lambda _event: self._draw_checkpoint_action(True))
+        self._checkpoint_action_canvas.bind("<Leave>", lambda _event: self._draw_checkpoint_action(False))
+        self._checkpoint_action_hint = tk.StringVar(value="")
+        ttk.Label(
+            action_card, textvariable=self._checkpoint_action_hint, style="Body.TLabel",
+            anchor="center", justify="center", wraplength=180,
+        ).pack(fill="x", pady=(0, 3))
 
     def _build_availability_card(
         self, parent: ttk.Frame, column: int, title: str,
@@ -248,6 +356,8 @@ class LotteryView(ttk.Frame):
     def refresh(self) -> None:
         self._hidden = False
         self._start_ball_animation()
+        if self._checkpoint_stage is not None:
+            return
         if not self._is_presenting:
             self._refresh_cycles()
             return
@@ -280,6 +390,8 @@ class LotteryView(ttk.Frame):
     def on_hide(self) -> None:
         self._hidden = True
         self._stop_ball_animation()
+        if self._checkpoint_stage is not None:
+            return
         if not self._is_presenting or self._paused:
             return
         if self._after_id is not None:
@@ -296,6 +408,7 @@ class LotteryView(ttk.Frame):
         draw_id = get_latest_draw_for_cycle(cycle["id"]) if cycle else None
         summary = get_draw_summary(draw_id) if draw_id is not None else None
 
+        self._close_checkpoint()
         self._stop_playback()
         self._draw_id = draw_id
         self._summary = summary
@@ -318,10 +431,10 @@ class LotteryView(ttk.Frame):
         if cycle is None:
             self._phase_title.set("Cree un ciclo para preparar el sorteo")
             self._phase_detail.set("La inscripción requiere un ciclo abierto.")
-            self._simulate_button.configure(state="disabled")
+            self._start_draw_button.configure(state="disabled")
             return
 
-        self._simulate_button.configure(
+        self._start_draw_button.configure(
             state="normal" if cycle["estado"] == "INSCRIPCIONES_CERRADAS" else "disabled",
         )
         self._phase_title.set(cycle["nombre"])
@@ -329,27 +442,28 @@ class LotteryView(ttk.Frame):
         if summary:
             self._display_saved_summary()
 
-    def _simulate(self) -> None:
+    def _start_draw(self) -> None:
         cycle = self._cycle_map.get(self._cycle_label.get())
         if not cycle or cycle["estado"] != "INSCRIPCIONES_CERRADAS":
             return
-        if not self._welcome_to_draw(cycle["nombre"], "propietarios", allow_cancel=True):
+        if not self._welcome_to_draw(cycle["nombre"], allow_cancel=True):
             return
         try:
             self._draw_id = simulate_cycle(cycle["id"])
             self._summary = get_draw_summary(self._draw_id)
         except ValueError as exc:
-            messagebox.showerror("No se pudo simular", str(exc), parent=self)
+            messagebox.showerror("No se pudo iniciar el sorteo", str(exc), parent=self)
             return
         self._start_presentation()
 
-    def _welcome_to_draw(self, cycle_name: str, group: str, allow_cancel: bool) -> bool:
-        dialog = DrawWelcomeDialog(self, cycle_name, group, allow_cancel)
+    def _welcome_to_draw(self, cycle_name: str, allow_cancel: bool) -> bool:
+        dialog = DrawWelcomeDialog(self, cycle_name, allow_cancel)
         return dialog.started
 
     def _start_presentation(self) -> None:
         if not self._summary:
             return
+        self._close_checkpoint()
         self._stop_playback()
         self._is_presenting = True
         self._paused_by_navigation = False
@@ -374,16 +488,15 @@ class LotteryView(ttk.Frame):
             if phase["codigo"].startswith("ARRENDATARIO_") and phase["participantes_habilitados"] > 0
         ]
 
+        self._owner_phases = owners
+        self._renter_phases = renters
+        self._results_by_phase = results_by_phase
+        self._presentation_role = "PROPIETARIO"
         self._presentation_events = []
-        self._append_group_events(owners, results_by_phase, "propietarios")
-        if renters:
-            self._presentation_events.append({
-                "kind": "welcome", "role": "arrendatarios",
-                "cycle_name": self._summary["draw"].get("ciclo", "el ciclo actual"),
-            })
-            self._append_group_events(renters, results_by_phase, "arrendatarios")
+        self._append_group_events(self._owner_phases, self._results_by_phase, "propietarios")
 
         self._progress.configure(maximum=max(1, len(phases)), value=0)
+        self._start_draw_button.configure(state="disabled")
         self._pause_button.configure(text="Pausar", state="normal")
         self._show_button.configure(state="normal", text="Omitir animación", command=self._show_all)
         self._approve_execute_button.configure(state="disabled", text="Aprobar y asignar cupos")
@@ -391,6 +504,32 @@ class LotteryView(ttk.Frame):
         self._clear_recent_winners()
         self._draw_lottery_balls(self._ball_frame, moving=True)
         self._set_current_assignment(None)
+        self._start_ball_animation()
+        self._advance_presentation()
+
+    def _start_renter_presentation(self) -> None:
+        if not self._summary or not self._renter_phases:
+            return
+        self._close_checkpoint()
+        self._presentation_role = "ARRENDATARIO"
+        self._presentation_events = []
+        self._append_group_events(self._renter_phases, self._results_by_phase, "arrendatarios")
+        self._presentation_index = 0
+        self._pending_result = None
+        self._is_presenting = True
+        self._paused = False
+        self._paused_by_navigation = False
+        self._start_draw_button.configure(state="disabled")
+        self._pause_button.configure(text="Pausar", state="normal")
+        self._show_button.configure(state="normal", text="Omitir animación", command=self._show_all)
+        self._approve_execute_button.configure(state="disabled")
+        self._phase_title.set("Arrendatarios · sorteo en curso")
+        self._phase_detail.set("Se están asignando los cupos disponibles a los vehículos participantes.")
+        self._set_current_assignment(None)
+        self._progress.configure(
+            maximum=max(1, len(self._summary["phases"])),
+            value=max((phase["orden"] for phase in self._owner_phases), default=0),
+        )
         self._start_ball_animation()
         self._advance_presentation()
 
@@ -445,15 +584,7 @@ class LotteryView(ttk.Frame):
         event = self._presentation_events[self._presentation_index]
         self._presentation_index += 1
         delay = 650
-        if event["kind"] == "welcome":
-            self._phase_title.set("¡Bienvenidos, arrendatarios!")
-            self._phase_detail.set("Los propietarios terminaron. La etapa de arrendatarios comenzará en unos segundos.")
-            self._set_current_assignment(None)
-            self._welcome_to_draw(
-                event.get("cycle_name", "el ciclo actual"), "arrendatarios", allow_cancel=False,
-            )
-            delay = 250
-        elif event["kind"] == "phase":
+        if event["kind"] == "phase":
             phase = event["phase"]
             self._animation_plates = event["plates"]
             self._draw_lottery_balls(
@@ -601,8 +732,10 @@ class LotteryView(ttk.Frame):
                 left, top, right, bottom, start=90, extent=360 * ratio,
                 style=tk.PIESLICE, fill=COLORS["accent"], outline="",
             )
+        percentage = ratio * 100
+        percent_label = f"{percentage:.1f}%" if percentage < 100 and round(percentage) == 100 else f"{percentage:.0f}%"
         canvas.create_text(
-            width / 2, height / 2, text=f"{round(ratio * 100)}%", fill=COLORS["text"],
+            width / 2, height / 2, text=percent_label, fill=COLORS["text"],
             font=("Segoe UI", 14, "bold"),
         )
 
@@ -649,17 +782,182 @@ class LotteryView(ttk.Frame):
         self._after_id = None
         if not self._summary:
             return
-        self._phase_title.set("Sorteo finalizado")
-        self._phase_detail.set("La propuesta está lista para revisión.")
-        self._progress.configure(
-            maximum=max(1, len(self._summary["phases"])), value=len(self._summary["phases"]),
-        )
         self._pending_result = None
         self._pause_button.configure(text="Pausar", state="disabled")
-        self._show_button.configure(
-            state="normal", text="Reproducir animación", command=self._start_presentation,
+        if self._presentation_role == "PROPIETARIO" and self._renter_phases:
+            self._show_checkpoint("PROPIETARIOS")
+        elif self._presentation_role == "ARRENDATARIO":
+            self._show_checkpoint("ARRENDATARIOS")
+        else:
+            self._show_checkpoint("FINAL")
+
+    def _show_checkpoint(self, stage: str) -> None:
+        if not self._summary:
+            return
+        self._checkpoint_stage = stage
+        self._button_row.pack_forget()
+        self._assignment_card.grid_remove()
+        self._side_panel.grid_remove()
+        self._checkpoint_screen.grid()
+        self._checkpoint_screen.tkraise()
+
+        all_results = self._summary["results"]
+        if stage == "PROPIETARIOS":
+            resident_type = "PROPIETARIO"
+            resident_label = "propietarios"
+            results = [row for row in all_results if row.get("tipo_residente") == resident_type]
+            self._checkpoint_title.set("Etapa de propietarios: resultados")
+            self._phase_title.set("Propietarios · resultados de la etapa")
+            self._phase_detail.set("Revise ganadores, vehículos sin cupo y distribución de los parqueaderos.")
+            self._checkpoint_action_hint.set("Continúe con la etapa de arrendatarios.")
+        elif stage == "ARRENDATARIOS":
+            resident_type = "ARRENDATARIO"
+            resident_label = "arrendatarios"
+            results = [row for row in all_results if row.get("tipo_residente") == resident_type]
+            self._checkpoint_title.set("Etapa de arrendatarios: resultados")
+            self._phase_title.set("Arrendatarios · resultados de la etapa")
+            self._phase_detail.set("Revise ganadores, vehículos sin cupo y distribución de sus parqueaderos.")
+            self._checkpoint_action_hint.set("Finalice para aprobar y asignar los cupos definitivos.")
+        else:
+            resident_type = "PROPIETARIO"
+            resident_label = "propietarios"
+            results = list(all_results)
+            self._checkpoint_title.set("Sorteo completo: resultados finales")
+            self._phase_title.set("Resultados finales del sorteo")
+            self._phase_detail.set("Revise los resultados completos antes de aprobar y asignar los cupos.")
+            self._checkpoint_action_hint.set("Esta acción aprueba el resultado y guarda las asignaciones definitivas.")
+
+        self._populate_checkpoint_tables(results)
+        resident_results = [
+            row for row in all_results
+            if row.get("tipo_residente") == resident_type and row.get("estado") == "ASIGNADO"
+        ]
+        self._distribution_title.set(f"Distribución de {resident_label} (100%)")
+        self._draw_resident_distribution(resident_results, resident_type)
+        self._progress.configure(
+            maximum=max(1, len(self._summary["phases"])),
+            value=(
+                max(
+                    (
+                        phase["orden"] for phase in self._summary["phases"]
+                        if phase["codigo"].startswith(f"{resident_type}_")
+                    ),
+                    default=0,
+                )
+                if stage in ("PROPIETARIOS", "ARRENDATARIOS")
+                else len(self._summary["phases"])
+            ),
         )
+        self._draw_checkpoint_action(False)
         self._update_review_actions()
+
+    def _populate_checkpoint_tables(self, results: list[dict]) -> None:
+        self._checkpoint_winners.delete(*self._checkpoint_winners.get_children())
+        self._checkpoint_unassigned.delete(*self._checkpoint_unassigned.get_children())
+        for result in results:
+            if result.get("estado") == "ASIGNADO":
+                self._checkpoint_winners.insert(
+                    "", "end", values=(result.get("placa") or "Sin placa", result.get("parking") or "—"),
+                )
+            else:
+                self._checkpoint_unassigned.insert(
+                    "", "end", values=(
+                        result.get("placa") or "Sin placa",
+                        result.get("vehicle_type") or "—",
+                        result.get("motivo") or "Sin cupo compatible",
+                    ),
+                )
+
+    def _draw_resident_distribution(self, assigned: list[dict], resident_type: str) -> None:
+        categories = (
+            ("Discapacidad", "#A8D5BA"),
+            ("Motos grandes", "#F6C58F"),
+            ("Motos pequeñas", "#AFCBEA"),
+            ("Vehículos grandes", "#C7B6E5"),
+            ("Vehículos pequeños", "#F0B2B2"),
+        )
+        counts = [0] * len(categories)
+        phase_offset = 0 if resident_type == "PROPIETARIO" else 6
+        for result in assigned:
+            phase = (int(result.get("phase_order", phase_offset + 1)) - phase_offset - 1) % 6 + 1
+            category_index = {1: 0, 2: 1, 3: 2, 4: 2, 5: 3, 6: 4}.get(phase)
+            if category_index is not None:
+                counts[category_index] += 1
+
+        total = sum(counts)
+        canvas = self._owner_distribution_canvas
+        canvas.delete("all")
+        width = max(canvas.winfo_width(), canvas.winfo_reqwidth())
+        height = max(canvas.winfo_height(), canvas.winfo_reqheight())
+        diameter = max(70, min(width - 16, height - 12, 108))
+        left, top = (width - diameter) / 2, (height - diameter) / 2
+        right, bottom = left + diameter, top + diameter
+        if total == 0:
+            canvas.create_oval(left, top, right, bottom, fill="#E6ECEF", outline="")
+        else:
+            start = 90.0
+            for index, (count, (_, color)) in enumerate(zip(counts, categories)):
+                if count == 0:
+                    continue
+                extent = 360.0 - (start - 90.0) if count == total else 360.0 * count / total
+                canvas.create_arc(
+                    left, top, right, bottom, start=start, extent=extent,
+                    style=tk.PIESLICE, fill=color, outline=COLORS["surface"], width=1,
+                )
+                start += extent
+        canvas.create_text(
+            width / 2, height / 2, text=f"{total}\ncupos" if total else "Sin cupos",
+            fill=COLORS["text"], font=("Segoe UI", 13, "bold"), justify="center",
+        )
+        self._owner_distribution_table.delete(*self._owner_distribution_table.get_children())
+        for (name, _color), count in zip(categories, counts):
+            percentage = (count * 100 / total) if total else 0
+            self._owner_distribution_table.insert(
+                "", "end", values=(name, count, f"{percentage:.1f}%"),
+            )
+
+    def _draw_checkpoint_action(self, hover: bool) -> None:
+        canvas = self._checkpoint_action_canvas
+        canvas.delete("all")
+        if self._checkpoint_stage == "PROPIETARIOS":
+            label = "Iniciar\narrendatarios"
+            enabled = bool(self._renter_phases)
+        elif self._checkpoint_stage in ("ARRENDATARIOS", "FINAL"):
+            label = "Finalizar\nsorteo"
+            user = getattr(self.winfo_toplevel(), "active_user", None)
+            status = self._summary["draw"]["estado"] if self._summary else ""
+            enabled = bool(user) and (status != "PENDIENTE_REVISION" or user.get("rol") == "ADMINISTRADOR")
+            if not enabled:
+                self._checkpoint_action_hint.set("Solo un administrador puede aprobar y guardar las asignaciones.")
+        else:
+            canvas.configure(state=tk.DISABLED)
+            return
+        fill = "#1B8A7E" if hover and enabled else COLORS["accent"]
+        if not enabled:
+            fill = "#9AA7AE"
+        center_x = max(canvas.winfo_width(), canvas.winfo_reqwidth()) / 2
+        canvas.create_oval(center_x - 86, 8, center_x + 86, 180, fill=fill, outline="")
+        canvas.create_text(
+            center_x, 94, text=label, fill="#FFFFFF", font=("Segoe UI", 13, "bold"),
+            justify="center", width=145,
+        )
+        canvas.configure(state=tk.NORMAL if enabled else tk.DISABLED)
+
+    def _checkpoint_action_clicked(self, _event: tk.Event) -> None:
+        if self._checkpoint_stage == "PROPIETARIOS":
+            self._start_renter_presentation()
+        elif self._checkpoint_stage in ("ARRENDATARIOS", "FINAL"):
+            self._approve_and_execute()
+
+    def _close_checkpoint(self) -> None:
+        if not hasattr(self, "_checkpoint_screen"):
+            return
+        self._checkpoint_screen.grid_remove()
+        self._checkpoint_stage = None
+        self._assignment_card.grid()
+        self._side_panel.grid()
+        if not self._button_row.winfo_manager():
+            self._button_row.pack(fill="x", pady=(0, 8), before=self._phase_banner)
 
     def _display_saved_summary(self) -> None:
         if not self._summary:
@@ -673,16 +971,29 @@ class LotteryView(ttk.Frame):
         self._populate_recent_winners(assigned)
         last_result = assigned[-1] if assigned else None
         self._set_current_assignment(last_result)
-        status = self._summary["draw"]["estado"].replace("_", " ").title()
-        self._phase_title.set(f"Simulación lista · {status}")
-        self._phase_detail.set("Reproduzca la animación o revise el resultado para continuar.")
+        draw_status = self._summary["draw"]["estado"]
+        status = {
+            "PENDIENTE_REVISION": "Pendiente de aprobación",
+            "APROBADO": "Aprobado",
+            "EJECUTADO": "Ejecutado",
+            "INVALIDADO": "Invalidado",
+        }.get(draw_status, draw_status.replace("_", " ").title())
+        self._phase_title.set(f"Sorteo listo · {status}")
+        self._phase_detail.set("Revise los resultados del ciclo.")
         self._progress.configure(
             maximum=max(1, len(self._summary["phases"])), value=len(self._summary["phases"]),
         )
         self._pause_button.configure(text="Pausar", state="disabled")
         self._show_button.configure(
-            state="normal", text="Reproducir animación", command=self._start_presentation,
+            state="disabled", text="Omitir animación", command=self._show_all,
         )
+        if draw_status in ("PENDIENTE_REVISION", "APROBADO"):
+            has_renter_results = any(
+                row.get("tipo_residente") == "ARRENDATARIO" for row in self._summary["results"]
+            )
+            self._show_checkpoint("ARRENDATARIOS" if has_renter_results else "FINAL")
+        else:
+            self._close_checkpoint()
         self._update_review_actions()
 
     def _update_review_actions(self) -> None:
@@ -779,7 +1090,7 @@ class LotteryView(ttk.Frame):
             parent=self,
         ):
             return
-        if not self._welcome_to_draw(cycle["nombre"], "propietarios", allow_cancel=True):
+        if not self._welcome_to_draw(cycle["nombre"], allow_cancel=True):
             return
         try:
             invalidate_draw(self._draw_id, user["nombre_usuario"], reason)
@@ -795,8 +1106,13 @@ class LotteryView(ttk.Frame):
     def _show_all(self) -> None:
         if not self._summary:
             return
+        role = self._presentation_role
         self._stop_playback()
-        assigned = [row for row in self._summary["results"] if row["estado"] == "ASIGNADO"]
+        stage_results = [
+            row for row in self._summary["results"]
+            if role == "ARRENDATARIO" or row.get("tipo_residente") == "PROPIETARIO"
+        ]
+        assigned = [row for row in stage_results if row["estado"] == "ASIGNADO"]
         self._total_parking = int(self._summary.get("total_parking", 0))
         self._animated_assignments = len(assigned)
         self._available_parking = max(0, self._total_parking - len(assigned))
@@ -843,12 +1159,11 @@ class LotteryView(ttk.Frame):
 
 class DrawWelcomeDialog(tk.Toplevel):
     def __init__(
-        self, master: tk.Misc, cycle_name: str, group: str, allow_cancel: bool,
+        self, master: tk.Misc, cycle_name: str, allow_cancel: bool,
     ) -> None:
         super().__init__(master)
         self.started = False
         self._cycle_name = cycle_name
-        self._group = group
         self._allow_cancel = allow_cancel
         self._remaining_seconds = 5
         self._timer_id: str | None = None
@@ -864,12 +1179,8 @@ class DrawWelcomeDialog(tk.Toplevel):
             panel, text="NOVA-app  ·  SORTEO SUPERVISADO", background=COLORS["surface"],
             foreground=COLORS["accent"], font=("Segoe UI", 9, "bold"), anchor="w",
         ).pack(fill="x")
-        if group == "propietarios":
-            title = "Bienvenidos al sorteo de propietarios"
-            detail = "En unos segundos iniciaremos la selección para este ciclo."
-        else:
-            title = "Bienvenidos al sorteo de arrendatarios"
-            detail = "La etapa de propietarios terminó. Continuaremos con los arrendatarios."
+        title = "Bienvenidos al sorteo de propietarios"
+        detail = "En unos segundos iniciaremos la selección para este ciclo."
         tk.Label(
             panel, text=title, background=COLORS["surface"], foreground=COLORS["text"],
             font=("Segoe UI", 17, "bold"), anchor="w", justify="left", wraplength=490,

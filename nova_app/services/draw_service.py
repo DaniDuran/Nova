@@ -1,4 +1,4 @@
-"""Simulación determinista, aprobación y ejecución transaccional de sorteos."""
+"""Cálculo determinista, aprobación y ejecución transaccional de sorteos."""
 
 from __future__ import annotations
 
@@ -33,9 +33,9 @@ _logger = get_app_logger("draw")
 def simulate_cycle(
     cycle_id: int, seed: int | str | None = None, database_path: str | Path | None = None
 ) -> int:
-    """Calcula y guarda una simulación provisional y reproducible."""
+    """Calcula y prepara las etapas del sorteo de forma reproducible."""
     _logger.info(
-        "Inicio de simulación; ciclo_id=%s, semilla_explicita=%s.",
+        "Inicio del sorteo; ciclo_id=%s, semilla_explicita=%s.",
         cycle_id, seed is not None,
     )
     seed_value = secrets.token_hex(32) if seed is None else str(seed)
@@ -51,9 +51,9 @@ def simulate_cycle(
         if connection.execute(
             "SELECT 1 FROM sorteos WHERE ciclo_id = ? AND estado <> 'INVALIDADO' LIMIT 1", (cycle_id,)
         ).fetchone():
-            raise ValueError("Este ciclo ya tiene una simulación. No se puede volver a sortear desde esta pantalla.")
+            raise ValueError("Este ciclo ya tiene resultados de sorteo. No se puede iniciar otro sorteo desde esta pantalla.")
         if cycle["estado"] != "INSCRIPCIONES_CERRADAS":
-            raise ValueError("Cierre las inscripciones antes de simular el sorteo.")
+            raise ValueError("Cierre las inscripciones antes de iniciar el sorteo.")
 
     backup_path = source_path.parent / "backups" / f"previo_inicio_sorteo_{run_uuid}.sqlite3"
     create_backup(backup_path, source_path)
@@ -69,7 +69,7 @@ def simulate_cycle(
         connection.execute(
             "INSERT INTO auditoria (nombre_usuario, accion, entidad, entidad_id, ciclo_id, datos_nuevos, detalle) "
             "VALUES ('Sistema local', 'RESPALDAR_ANTES_DE_SORTEO', 'RESPALDO', ?, ?, ?, "
-            "'Copia automática previa a la simulación')",
+            "'Copia automática previa al sorteo')",
             (backup_path.name, cycle_id, _canonical({"ruta": str(backup_path), "sha256": backup_hash})),
         )
 
@@ -84,9 +84,9 @@ def simulate_cycle(
             "SELECT estado FROM sorteos WHERE ciclo_id = ? AND estado <> 'INVALIDADO'", (cycle_id,)
         ).fetchall()
         if prior:
-            raise ValueError("Este ciclo ya tiene una simulación. No se puede volver a sortear desde esta pantalla.")
+            raise ValueError("Este ciclo ya tiene resultados de sorteo. No se puede iniciar otro sorteo desde esta pantalla.")
         if cycle["estado"] != "INSCRIPCIONES_CERRADAS":
-            raise ValueError("Cierre las inscripciones antes de simular el sorteo.")
+            raise ValueError("Cierre las inscripciones antes de iniciar el sorteo.")
 
         snapshot = _load_input_snapshot(connection, cycle_id)
         _logger.info(
@@ -148,11 +148,11 @@ def simulate_cycle(
         )
         connection.execute(
             "INSERT INTO auditoria (nombre_usuario, accion, entidad, entidad_id, ciclo_id, datos_nuevos, detalle) "
-            "VALUES ('Sistema local', 'SIMULAR_SORTEO', 'SORTEO', ?, ?, ?, 'Simulación reproducible creada; pendiente de revisión')",
+            "VALUES ('Sistema local', 'INICIAR_SORTEO', 'SORTEO', ?, ?, ?, 'Resultado del sorteo preparado; pendiente de aprobación')",
             (str(draw_id), cycle_id, _canonical({"seed": str(seed_value), "input_hash": input_hash})),
         )
         _logger.info(
-            "Simulación completada; ciclo_id=%s, sorteo_id=%s, resultados=%s, asignados=%s, "
+            "Resultados del sorteo calculados; ciclo_id=%s, sorteo_id=%s, resultados=%s, asignados=%s, "
             "sin_cupo=%s, hash_entradas=%s.",
             cycle_id,
             draw_id,
@@ -177,15 +177,15 @@ def approve_draw(
             "FROM sorteos WHERE id=?", (draw_id,)
         ).fetchone()
         if draw is None or draw["estado"] != "PENDIENTE_REVISION":
-            raise ValueError("La simulación no está pendiente de revisión.")
+            raise ValueError("El sorteo no está pendiente de aprobación.")
         current_hash = _sha256(_canonical(_load_input_snapshot(connection, draw["ciclo_id"])))
         if current_hash != draw["hash_entradas"]:
-            raise ValueError("Los datos cambiaron después de la simulación. No se puede aprobar este resultado.")
+            raise ValueError("Los datos del ciclo cambiaron después de preparar el sorteo. No se puede aprobar el resultado.")
         result_hash = _result_hash(connection, draw_id)
         connection.execute(
             "INSERT INTO aprobaciones (sorteo_id, nombre_revisor, resultado_revision, "
             "observaciones, version_resultado, hash_resultado) VALUES (?, ?, 'APROBADO', ?, ?, ?)",
-            (draw_id, reviewer_name, "Revisión y aprobación explícita de resultados provisionales.",
+            (draw_id, reviewer_name, "Revisión y aprobación de los resultados del sorteo.",
              draw["version_algoritmo"], result_hash),
         )
         connection.execute("UPDATE sorteos SET estado='APROBADO' WHERE id=?", (draw_id,))
@@ -219,7 +219,7 @@ def invalidate_draw(
             "SELECT ciclo_id, estado FROM sorteos WHERE id=?", (draw_id,)
         ).fetchone()
         if draw is None or draw["estado"] not in ("PENDIENTE_REVISION", "APROBADO"):
-            raise ValueError("Solo se puede repetir una simulación pendiente o aprobada que no se haya ejecutado.")
+            raise ValueError("Solo se puede repetir un sorteo pendiente o aprobado que no se haya ejecutado.")
         if connection.execute(
             "SELECT 1 FROM asignaciones WHERE sorteo_id=? LIMIT 1", (draw_id,)
         ).fetchone():
@@ -228,7 +228,7 @@ def invalidate_draw(
             "SELECT estado FROM ciclos_sorteo WHERE id=?", (draw["ciclo_id"],)
         ).fetchone()
         if cycle is None or cycle["estado"] not in ("PENDIENTE_APROBACION", "APROBADO"):
-            raise ValueError("El ciclo no está en un estado que permita repetir la simulación.")
+            raise ValueError("El ciclo no está en un estado que permita repetir el sorteo.")
         connection.execute("UPDATE sorteos SET estado='INVALIDADO' WHERE id=?", (draw_id,))
         connection.execute(
             "UPDATE ciclos_sorteo SET estado='INSCRIPCIONES_CERRADAS' WHERE id=?", (draw["ciclo_id"],)
@@ -245,7 +245,7 @@ def execute_approved_draw(
     draw_id: int, confirmation: str, executor_name: str,
     database_path: str | Path | None = None,
 ) -> Path:
-    """Respalda y materializa una simulación aprobada dentro de una transacción."""
+    """Respalda y ejecuta un sorteo aprobado dentro de una transacción."""
     if confirmation.strip().upper() != "EJECUTAR":
         raise ValueError("Escriba EJECUTAR para confirmar la asignación definitiva.")
     executor_name = " ".join(executor_name.strip().split())
@@ -257,7 +257,7 @@ def execute_approved_draw(
             "SELECT id, ciclo_id, estado, uuid, hash_entradas FROM sorteos WHERE id=?", (draw_id,)
         ).fetchone()
         if draw is None or draw["estado"] != "APROBADO":
-            raise ValueError("Solo se pueden ejecutar simulaciones aprobadas.")
+            raise ValueError("Solo se pueden ejecutar sorteos aprobados.")
         current_hash = _sha256(_canonical(_load_input_snapshot(connection, draw["ciclo_id"])))
         if current_hash != draw["hash_entradas"]:
             raise ValueError("Los datos del ciclo ya no coinciden con la fotografía aprobada.")
@@ -281,7 +281,7 @@ def execute_approved_draw(
             "SELECT id, ciclo_id, estado, hash_entradas FROM sorteos WHERE id=?", (draw_id,)
         ).fetchone()
         if draw is None or draw["estado"] != "APROBADO":
-            raise ValueError("La simulación dejó de estar aprobada antes de ejecutarse.")
+            raise ValueError("El sorteo dejó de estar aprobado antes de ejecutarse.")
         if _sha256(_canonical(_load_input_snapshot(connection, draw["ciclo_id"]))) != draw["hash_entradas"]:
             raise ValueError("Los datos cambiaron antes de la ejecución. No se aplicaron asignaciones.")
         current_result_hash = _result_hash(connection, draw_id)
@@ -348,7 +348,7 @@ def get_draw_summary(draw_id: int, database_path: str | Path | None = None) -> d
             "FROM sorteos s JOIN ciclos_sorteo c ON c.id=s.ciclo_id WHERE s.id=?", (draw_id,)
         ).fetchone()
         if draw is None:
-            raise ValueError("No se encontró la simulación solicitada.")
+            raise ValueError("No se encontró el sorteo solicitado.")
         draw_data = dict(draw)
         snapshot = json.loads(draw_data.pop("instantanea_entradas"))
         total_parking = len(snapshot.get("parking", []))
